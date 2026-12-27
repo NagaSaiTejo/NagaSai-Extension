@@ -12,6 +12,8 @@
     CAPTURE_SCREENSHOT: '_r7',
     OPEN_SIDEPANEL: '_r10',
     TOGGLE_PRIVACY: '_rd',
+    TOGGLE_COPY_PASTE: '_re',
+    GET_COPY_PASTE_STATE: '_rf',
     PULL_PAGE_CONTENT: '_ra',
     OPEN_FLOATING: '_rc',
     START_GENERATION: 'START_GENERATION',
@@ -57,6 +59,7 @@
 
   const panel = panelRoot.querySelector('#nagasai-panel');
   window.NagaSaiShared.bindContext(panel);
+  window.NagaSaiShared.bindCopyPaste(panel, true);
 
   window.NagaSaiShared.bindTheme(panelRoot, true);
 
@@ -228,25 +231,7 @@
       }
 
       const copyBtn = e.target.closest('.nagasai-copy-btn');
-      if (copyBtn) {
-        const codeBlock = copyBtn.closest('.nagasai-code-wrapper').querySelector('code');
-        if (codeBlock) {
-          try {
-            const textToCopy = codeBlock.textContent;
-            navigator.clipboard.writeText(textToCopy);
-
-            const originalHTML = copyBtn.innerHTML;
-            copyBtn.innerHTML = '✓ Copied!';
-            copyBtn.classList.add('copied');
-            setTimeout(() => {
-              copyBtn.innerHTML = originalHTML;
-              copyBtn.classList.remove('copied');
-            }, 2000);
-          } catch (err) {
-            console.error('Failed to copy text: ', err);
-          }
-        }
-      }
+      if (copyBtn) window.NagaSaiShared.copyResponseCode(copyBtn);
     });
 
     // Provider/model selects
@@ -501,7 +486,6 @@ Instructions:
       const assistantMsgIdx = chatHistory.length;
       chatHistory.push({ role: 'assistant', content: '' });
       renderMessages();
-      setTimeout(() => scrollToNewAssistantMessage(), 30);
 
       const reply = chatHistory[assistantMsgIdx];
       reply.source=PROVIDERS[route.provider].label+' / '+route.label;
@@ -522,7 +506,7 @@ Instructions:
         generation = null;
         setLoading(false);
         await saveChatHistory();
-        renderMessages();
+        renderMessages(true);
         workspace.sync();
       }
     } catch (e) {
@@ -685,7 +669,7 @@ Instructions:
     }
   }
 
-  function renderMessages() {
+  function renderMessages(showAnswerStart = false) {
     const container = panel.querySelector('#nagasai-messages');
     if (!container) return;
 
@@ -773,7 +757,8 @@ Instructions:
       container.appendChild(loader);
     }
 
-    scrollToBottom();
+    if (showAnswerStart === true) window.NagaSaiShared.positionAnswer(container);
+    else scrollToBottom();
   }
 
   // ─── Streaming Bubble Updater (no-flicker) ─────────────────────
@@ -785,7 +770,7 @@ Instructions:
 
     let bubble = container.querySelector('.nagasai-msg--assistant:last-child .nagasai-msg-bubble');
 
-    if (!bubble) {
+    if (!bubble || bubble.classList.contains('nagasai-typing')) {
       // First chunk: the loader dot animation is still showing.
       // Replace it with a proper message wrapper.
       const existingLoader = container.querySelector('.nagasai-msg--assistant:last-child');
@@ -807,8 +792,9 @@ Instructions:
     }
 
     // Render markdown and append blinking cursor
+    const following = container.scrollHeight - container.clientHeight - container.scrollTop < 3;
     bubble.innerHTML = formatMessage(text) + '<span class="ns-cursor"></span>';
-    scrollToBottom();
+    if (following) window.NagaSaiShared.positionAnswer(container);
   }
 
   function setLoading(isLoad) {
@@ -939,15 +925,6 @@ Instructions:
 
       recognition.start();
     });
-  }
-
-  // ─── Scroll to top of newest assistant message ───────────────
-  function scrollToNewAssistantMessage() {
-    const container = panel.querySelector('#nagasai-messages');
-    if (!container) return;
-    const msgs = container.querySelectorAll('.nagasai-msg--assistant');
-    if (msgs.length === 0) return;
-    container.scrollTop = msgs[msgs.length - 1].offsetTop - 8;
   }
 
   // ─── Utility ─────────────────────────────────────────────

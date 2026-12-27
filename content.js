@@ -21,6 +21,8 @@
     SIDEPANEL_STATE: '_rb',
     OPEN_FLOATING: '_rc',
     TOGGLE_PRIVACY: '_rd',
+    TOGGLE_COPY_PASTE: '_re',
+    GET_COPY_PASTE_STATE: '_rf',
     START_GENERATION: 'START_GENERATION',
     STOP_GENERATION: 'STOP_GENERATION',
   };
@@ -228,6 +230,7 @@
     }).observe(panel,{attributes:true,attributeFilter:['class']});
   }
   window.NagaSaiShared.bindContext(panel);
+  window.NagaSaiShared.bindCopyPaste(panel);
   window.NagaSaiShared.bindTheme(panelRoot);
 
   const workspace = window.NagaSaiShared.workspace({
@@ -586,20 +589,7 @@
       }
 
       const copyBtn = e.target.closest('.nagasai-copy-btn');
-      if (copyBtn) {
-        const codeBlock = copyBtn.closest('.nagasai-code-wrapper').querySelector('code');
-        if (codeBlock) {
-          try {
-            const textToCopy = codeBlock.innerHTML
-              .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-            await navigator.clipboard.writeText(textToCopy);
-            const orig = copyBtn.textContent;
-            copyBtn.textContent = 'Copied!';
-            copyBtn.classList.add('copied');
-            setTimeout(() => { copyBtn.textContent = orig; copyBtn.classList.remove('copied'); }, 2000);
-          } catch (_) { }
-        }
-      }
+      if (copyBtn) window.NagaSaiShared.copyResponseCode(copyBtn);
     });
 
     panel.addEventListener('change', (e) => {
@@ -840,7 +830,6 @@ Instructions:
       const assistantMsgIdx = chatHistory.length;
       chatHistory.push({ role: 'assistant', content: '' });
       renderMessages();
-      setTimeout(() => scrollToNewAssistantMessage(), 30);
 
       const reply = chatHistory[assistantMsgIdx];
       reply.source=PROVIDERS[route.provider].label+' / '+route.label;
@@ -861,7 +850,7 @@ Instructions:
         generation = null;
         setLoading(false);
         await saveChatHistory();
-        renderMessages();
+        renderMessages(true);
         workspace.sync();
       }
     } catch (e) {
@@ -1015,7 +1004,7 @@ Instructions:
     }
   }
 
-  function renderMessages() {
+  function renderMessages(showAnswerStart = false) {
     const container = q('#nagasai-messages');
     if (!container) return;
 
@@ -1094,7 +1083,8 @@ Instructions:
       container.appendChild(loader);
     }
 
-    scrollToBottom();
+    if (showAnswerStart === true) window.NagaSaiShared.positionAnswer(container);
+    else scrollToBottom();
   }
 
   // Update only the active answer node while chunks arrive. Rebuilding the
@@ -1115,8 +1105,9 @@ Instructions:
       bubble = wrapper.querySelector('.nagasai-msg-bubble');
     }
 
+    const following = container.scrollHeight - container.clientHeight - container.scrollTop < 3;
     bubble.innerHTML = formatMessage(text) + '<span class="ns-cursor"></span>';
-    scrollToBottom();
+    if (following) window.NagaSaiShared.positionAnswer(container);
   }
 
 
@@ -1236,18 +1227,6 @@ Instructions:
 
       recognition.start();
     });
-  }
-
-  // ── Scroll to start of newest assistant response ───────────────
-  // Called after AI response is received so the user reads from
-  // the top of the answer — not from the bottom (like ChatGPT).
-  function scrollToNewAssistantMessage() {
-    const container = q('#nagasai-messages');
-    if (!container) return;
-    const msgs = container.querySelectorAll('.nagasai-msg--assistant');
-    if (msgs.length === 0) return;
-    const lastMsg = msgs[msgs.length - 1];
-    container.scrollTop = lastMsg.offsetTop - 8;
   }
 
   // ── Utility ────────────────────────────────────────────────────

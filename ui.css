@@ -494,7 +494,12 @@
 }
 
 /* ─── Messages ───────────────────────────────────────────────── */
+:host #nagasai-messages {
+  text-align: left;
+}
+
 #nagasai-messages {
+  position: relative !important;
   flex: 1 !important;
   overflow-y: auto !important;
   padding: 14px 12px !important;
@@ -706,6 +711,13 @@
   flex-shrink: 0 !important;
 }
 
+.ns-context-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .ns-context {
   display: inline-flex;
   align-self: flex-start;
@@ -717,7 +729,8 @@
   color: var(--ns-text-primary);
 }
 
-#ns-context {
+#ns-context,
+#ns-copypaste {
   appearance: none;
   margin: 0;
   width: 24px;
@@ -725,9 +738,11 @@
   border-radius: 10px;
   background: #767676;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
-#ns-context::before {
+#ns-context::before,
+#ns-copypaste::before {
   content: "";
   display: block;
   margin: 2px;
@@ -737,12 +752,25 @@
   background: white;
 }
 
-#ns-context:checked { background: var(--ns-text-solid); }
-#ns-context:checked::before {
+#ns-context:checked,
+#ns-copypaste:checked { background: var(--ns-text-solid); }
+#ns-context:checked::before,
+#ns-copypaste:checked::before {
   background: var(--ns-bg-panel);
   transform: translateX(10px);
 }
-#ns-context:focus-visible { outline: 2px solid var(--ns-text-solid); outline-offset: 2px; }
+#ns-context:focus-visible,
+#ns-copypaste:focus-visible { outline: 2px solid var(--ns-text-solid); outline-offset: 2px; }
+
+.ns-copypaste-msg {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ns-error);
+}
+
+.ns-copypaste-msg[data-kind="warning"] {
+  color: var(--ns-text-secondary);
+}
 
 .nagasai-screenshot-preview-wrap {
   display: none !important;
@@ -1052,6 +1080,7 @@
 
 /* ─── Code Blocks ────────────────────────────────────────────── */
 .nagasai-code-wrapper {
+  white-space: normal !important;
   position: relative !important;
   background: var(--ns-bg-code) !important;
   border-radius: 10px !important;
@@ -1117,7 +1146,7 @@
   overflow-x: auto !important;
   background: transparent !important;
   color: var(--ns-text-code) !important;
-  padding: 12px 14px !important;
+  padding: 8px 12px !important;
   margin: 0 !important;
   border: none !important;
   font-family: 'JetBrains Mono', 'Fira Code', Consolas, Monaco, 'Courier New', monospace !important;

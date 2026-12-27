@@ -270,6 +270,122 @@ window.NagaSaiShared = {
     });
   },
 
+  bindCopyPaste(panel, isSidePanel = false) {
+    const toggle = panel.querySelector('#ns-copypaste');
+    if (!toggle) return;
+    const label = toggle.closest('label');
+    const msgEl = panel.querySelector('.ns-copypaste-msg');
+    const showMsg = (text, kind = 'error') => {
+      if (!msgEl) return;
+      if (!text) {
+        msgEl.textContent = '';
+        msgEl.hidden = true;
+        delete msgEl.dataset.kind;
+        return;
+      }
+      msgEl.textContent = text;
+      msgEl.dataset.kind = kind;
+      msgEl.hidden = false;
+    };
+    const getOrigin = url => {
+      if (typeof url !== 'string') return '';
+      try {
+        const u = new URL(url);
+        if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin;
+        if (u.protocol === 'file:') return u.href.split(/[?#]/)[0];
+        return '';
+      } catch {
+        return '';
+      }
+    };
+    let currentTabId = null;
+    let currentOrigin = isSidePanel ? '' : getOrigin(location.href);
+    let tabsMap = {};
+    let isUpdating = false;
+
+    const render = () => {
+      if (!currentOrigin || currentTabId == null) {
+        toggle.checked = false;
+        toggle.disabled = true;
+        if (label) label.title = 'Copy/paste is unavailable on this page';
+      } else {
+        toggle.disabled = isUpdating;
+        toggle.checked = tabsMap[String(currentTabId)] === true;
+        if (label) label.title = `Enable copy/paste on ${currentOrigin}`;
+      }
+    };
+
+    const refreshActiveTab = () => {
+      if (!isSidePanel) {
+        chrome.runtime.sendMessage({ type: '_rf' }).then(state => {
+          if (state && state.tabId != null) {
+            currentTabId = state.tabId;
+            currentOrigin = state.origin || getOrigin(location.href);
+            if (state.active) tabsMap = { ...tabsMap, [String(state.tabId)]: true };
+          }
+          render();
+        }).catch(() => render());
+        return;
+      }
+      chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+        const tab = tabs?.[0];
+        const nextTabId = tab?.id ?? null;
+        const nextOrigin = getOrigin(tab?.url || '');
+        if (nextTabId !== currentTabId || nextOrigin !== currentOrigin) showMsg('');
+        currentTabId = nextTabId;
+        currentOrigin = nextOrigin;
+        render();
+      });
+    };
+
+    toggle.disabled = true;
+    chrome.storage.local.get({ copyPasteTabs: {} }, data => {
+      tabsMap = (!chrome.runtime.lastError && data?.copyPasteTabs) || {};
+      refreshActiveTab();
+    });
+
+    toggle.addEventListener('change', async () => {
+      if (!currentOrigin || currentTabId == null) { toggle.checked = false; return; }
+      const enabled = toggle.checked;
+      const origin = currentOrigin;
+      const tabId = currentTabId;
+      showMsg('');
+      isUpdating = true;
+      toggle.disabled = true;
+      try {
+        const res = await chrome.runtime.sendMessage({ type: '_re', enabled, origin, tabId });
+        if (tabId !== currentTabId || origin !== currentOrigin) return;
+        if (!res?.success) {
+          toggle.checked = !enabled;
+          showMsg(res?.error || `Could not ${enabled ? 'enable' : 'disable'} copy/paste on this page.`);
+        } else if (res.warning) {
+          showMsg(res.warning, 'warning');
+        }
+      } catch {
+        if (tabId !== currentTabId || origin !== currentOrigin) return;
+        toggle.checked = !enabled;
+        showMsg('Extension was updated or disconnected. Refresh this page and try again.');
+      } finally {
+        isUpdating = false;
+        render();
+      }
+    });
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.copyPasteTabs) {
+        tabsMap = changes.copyPasteTabs.newValue || {};
+        render();
+      }
+    });
+
+    if (isSidePanel) {
+      chrome.tabs.onActivated.addListener(refreshActiveTab);
+      chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+        if (tab?.active && (changeInfo.url || changeInfo.status === 'complete')) refreshActiveTab();
+      });
+    }
+  },
+
   async addPageContext(panel, message, extract, model) {
     const toggle = panel.querySelector('#ns-context');
     if (toggle.disabled || !toggle.checked) return '';
@@ -368,30 +484,62 @@ window.NagaSaiShared = {
     }
   },
 
+  positionAnswer(container) {
+    const answer = container.querySelector('.nagasai-msg--assistant:last-child');
+    if (!answer) return;
+    // The chat viewport is the offset parent. Ignore the slide-in transform.
+    container.scrollTop = answer.offsetTop - 10;
+  },
+
   formatMessage: function (text) {
     if (!text || typeof text !== 'string') return '';
     let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     
     // Parse Markdown (Code blocks)
-    html = html.replace(/```([a-z0-9+#]*)\n([\s\S]*?)```/gi, (match, lang, code) => {
+    const blocks = [];
+    html = html.replace(/```([a-z0-9+#_.-]*)[ \t]*\r?\n([\s\S]*?)```/gi, (match, lang, code) => {
       lang = lang || 'code';
       const copyIcon = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
-      return `<div class="nagasai-code-wrapper">
+      blocks.push(`<div class="nagasai-code-wrapper">
   <div class="nagasai-code-header">
     <span class="nagasai-code-lang">${lang}</span>
     <button class="nagasai-copy-btn">${copyIcon} Copy</button>
   </div>
   <pre class="nagasai-code"><code>${code}</code></pre>
-</div>`;
+</div>`);
+      return `<ns-block-${blocks.length - 1}>`;
     });
 
+    // Compact prose without changing indentation or blank lines inside code.
+    html = html.trim().replace(/\r\n?/g, '\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
     // Inline code, Bold, Lists
     html = html.replace(/`([^`\n]+)`/g, '<code style="background:rgba(128,128,128,0.2);padding:2px 4px;border-radius:3px;">$1</code>');
     html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/^[-*]\s+(.*)$/gm, '<li>$1</li>');
     html = html.replace(/(<li>.*<\/li>(?:\n<li>.*<\/li>)*)/g, '<ul style="margin:4px 0;padding-left:20px;">$1</ul>');
 
+    html = html.replace(/(?<!\s)\s*<ns-block-(\d+)>\s*/g, (_, index) => blocks[index]);
     return `<div style="white-space: pre-wrap; word-wrap: break-word; line-height: 1.5;">${html}</div>`;
+  },
+
+  async copyResponseCode(button) {
+    const code = button.closest('.nagasai-code-wrapper')?.querySelector('pre code');
+    if (!code || button.disabled) return;
+    const original = [...button.childNodes];
+    button.disabled = true;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = 'Copied!';
+      button.classList.add('copied');
+    } catch {
+      button.textContent = 'Copy failed';
+    } finally {
+      setTimeout(() => {
+        button.replaceChildren(...original);
+        button.classList.remove('copied');
+        button.disabled = false;
+      }, 2000);
+    }
   },
 
   keyRow(id,label) {
@@ -478,10 +626,17 @@ window.NagaSaiShared = {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
             </button>
           </div>
-          <label class="ns-context" title="Include loaded page text and images on every send. Turn off to save quota.">
-            <input type="checkbox" role="switch" id="ns-context" checked />
-            Include page context
-          </label>
+          <div class="ns-context-row">
+            <label class="ns-context" title="Include loaded page text and images on every send. Turn off to save quota.">
+              <input type="checkbox" role="switch" id="ns-context" checked />
+              Include page context
+            </label>
+            <label class="ns-context" title="Enable copy/paste on the page">
+              <input type="checkbox" role="switch" id="ns-copypaste" />
+              copy/paste
+            </label>
+          </div>
+          <div class="ns-copypaste-msg" role="alert" hidden></div>
         </div>
       </div>
 
