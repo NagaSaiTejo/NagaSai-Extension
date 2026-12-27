@@ -44,6 +44,8 @@ export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk
         return withKeyFallback('OpenRouter', apiKeys.openrouter, key => callOpenAIFormat(model, trimmed, key, 'https://openrouter.ai/api/v1/chat/completions', onChunk, signal));
     } else if (provider === 'anthropic') {
         return withKeyFallback('Anthropic', apiKeys.anthropic, key => callAnthropic(model, trimmed, key, onChunk, signal));
+    } else if (provider === 'nvidia') {
+        return withKeyFallback('NVIDIA NIM', apiKeys.nvidia, key => callOpenAIFormat(model, trimmed, key, 'https://integrate.api.nvidia.com/v1/chat/completions', onChunk, signal));
     } else if (provider === 'custom') {
         if (!apiKeys.customUrl) throw new Error('Custom API URL is missing. Please add it in Settings.');
         const m = apiKeys.customModel || model || 'default';
@@ -82,7 +84,7 @@ async function callPollinations(model, messages, onChunk, signal = null) {
             const res = await fetch('https://text.pollinations.ai/openai', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                body: JSON.stringify({ model: 'openai', messages: formattedMessages, stream: useStream }),
+                body: JSON.stringify({ model, messages: formattedMessages, stream: useStream }),
                 signal: combinedSignal
             });
 
@@ -305,6 +307,14 @@ async function callAnthropic(model, messages, apiKey, onChunk, signal = null) {
 // ─── Stream Readers ─────────────────────────────────────────────────────
 async function readStream(res, onChunk) {
     if (!res.ok) return await handleOpenAIResponse(res);
+
+    // Some compatible APIs return a regular JSON completion even when stream was
+    // requested. Treat it as one chunk instead of showing an empty answer.
+    if ((res.headers.get('content-type') || '').includes('application/json')) {
+        const text = await handleOpenAIResponse(res);
+        if (text) onChunk(text, text);
+        return text;
+    }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

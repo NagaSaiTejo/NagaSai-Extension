@@ -31,7 +31,7 @@
   let currentView = 'chat';
   let currentPort = null;
   let authState = { signedIn: false, user: null, token: null };
-  let apiKeys = { google: '', groq: '', openai: '', anthropic: '', openrouter: '', customKey: '', customUrl: '', customModel: '' };
+  let apiKeys = { google: '', groq: '', openai: '', anthropic: '', openrouter: '', nvidia: '', customKey: '', customUrl: '', customModel: '' };
   let chatHistory = [];
   let selectedProvider = 'pollinations';
   let selectedModel = 'openai';
@@ -376,6 +376,7 @@
       openai: panel.querySelector('#nagasai-key-openai')?.value.trim() ?? apiKeys.openai ?? '',
       anthropic: panel.querySelector('#nagasai-key-anthropic')?.value.trim() ?? apiKeys.anthropic ?? '',
       openrouter: panel.querySelector('#nagasai-key-openrouter')?.value.trim() ?? apiKeys.openrouter ?? '',
+      nvidia: panel.querySelector('#nagasai-key-nvidia')?.value.trim() ?? apiKeys.nvidia ?? '',
       customKey: panel.querySelector('#nagasai-key-custom')?.value.trim() ?? apiKeys.customKey ?? '',
       customUrl: panel.querySelector('#nagasai-key-customurl')?.value.trim() ?? apiKeys.customUrl ?? '',
       customModel: panel.querySelector('#nagasai-key-custommodel')?.value.trim() ?? apiKeys.customModel ?? '',
@@ -394,6 +395,9 @@
       } else if (inputVal.startsWith('sk-or-')) {
         newKeys.openrouter = inputVal;
         identifiedProvider = 'openrouter';
+      } else if (inputVal.startsWith('nvapi-')) {
+        newKeys.nvidia = inputVal;
+        identifiedProvider = 'nvidia';
       } else if (inputVal.startsWith('sk-')) {
         newKeys.openai = inputVal;
         identifiedProvider = 'openai';
@@ -524,9 +528,10 @@ ${pageContent}
       // Smart Fallback Chain
       const fallbackChain = [
         { provider: selectedProvider, model: selectedModel, label: 'Selected AI' },
-        { provider: 'google', model: 'gemini-2.0-flash', label: 'Gemini', available: !!apiKeys.google?.trim() },
-        { provider: 'groq', model: 'llama-3.3-70b-versatile', label: 'Groq', available: !!apiKeys.groq?.trim() },
-        { provider: 'openrouter', model: 'meta-llama/llama-4-maverick:free', label: 'OpenRouter Free', available: !!apiKeys.openrouter?.trim() },
+        { provider: 'google', model: 'gemini-3.8-flash', label: 'Gemini', available: !!apiKeys.google?.trim() },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', label: 'Groq', available: !!apiKeys.groq?.trim() },
+        { provider: 'openrouter', model: 'openrouter/free', label: 'OpenRouter', available: !!apiKeys.openrouter?.trim() },
+        { provider: 'nvidia', model: 'openai/gpt-oss-20b', label: 'NVIDIA NIM', available: !!apiKeys.nvidia?.trim() },
         { provider: 'anthropic', model: 'claude-3-5-haiku-20241022', label: 'Claude Haiku', available: !!apiKeys.anthropic?.trim() },
         { provider: 'pollinations', model: 'openai', label: 'Free AI (No Key)', available: true }
       ].filter((item, index, self) => 
@@ -545,15 +550,7 @@ ${pageContent}
       for (let i = 0; i < fallbackChain.length; i++) {
         const attempt = fallbackChain[i];
 
-        if (i > 0) {
-          const errorMsg = lastError ? lastError.message : 'Unknown error';
-          chatHistory.push({
-            role: 'assistant',
-            content: `⚠️ **${fallbackChain[i-1].label} API Error:** ${errorMsg}\n\nSwitching to ${attempt.label}...`
-          });
-          renderMessages();
-          await new Promise(r => setTimeout(r, 500));
-        }
+        if (i > 0) await new Promise(r => setTimeout(r, 300));
 
         try {
           await new Promise((resolve, reject) => {
@@ -572,13 +569,13 @@ ${pageContent}
             currentPort.onMessage.addListener((msg) => {
               if (msg.type === 'CHUNK') {
                 fullResponse = msg.accumulated;
-                chatHistory[chatHistory.length - 1].content = msg.accumulated;
+                chatHistory[assistantMsgIdx].content = msg.accumulated;
                 // ── Fix: update only the streaming bubble in-place, no full DOM wipe
                 updateStreamingBubble(msg.accumulated);
               } else if (msg.type === 'DONE') {
                 clearTimeout(timeoutId);
                 fullResponse = msg.response;
-                chatHistory[chatHistory.length - 1].content = msg.response;
+                chatHistory[assistantMsgIdx].content = msg.response;
                 saveChatHistory();
                 // Final clean render after streaming is complete
                 renderMessages();
@@ -616,7 +613,7 @@ ${pageContent}
 
       setLoading(false);
       if (!fullResponse) {
-        chatHistory.push({ role: 'assistant', content: `⚠️ **Exception**: ${lastError?.message || 'Unknown error. Check your API key in Settings.'}` });
+        chatHistory[assistantMsgIdx].content = `⚠️ **Unable to get a response:** ${lastError?.message || 'Check your API key in Settings and try again.'}`;
         saveChatHistory();
         renderMessages();
         setTimeout(() => scrollToNewAssistantMessage(), 30);
@@ -659,6 +656,7 @@ ${pageContent}
       (apiKeys.openai && apiKeys.openai.trim()) ||
       (apiKeys.anthropic && apiKeys.anthropic.trim()) ||
       (apiKeys.openrouter && apiKeys.openrouter.trim()) ||
+      (apiKeys.nvidia && apiKeys.nvidia.trim()) ||
       (apiKeys.customKey && apiKeys.customKey.trim()) ||
       (apiKeys.customUrl && apiKeys.customUrl.trim())
     );
@@ -700,6 +698,7 @@ ${pageContent}
     const kOpenAI = panel.querySelector('#nagasai-key-openai');
     const kAnthropic = panel.querySelector('#nagasai-key-anthropic');
     const kOpenRouter = panel.querySelector('#nagasai-key-openrouter');
+    const kNvidia = panel.querySelector('#nagasai-key-nvidia');
     const kCustom = panel.querySelector('#nagasai-key-custom');
     const kCustomUrl = panel.querySelector('#nagasai-key-customurl');
     const kCustomModel = panel.querySelector('#nagasai-key-custommodel');
@@ -709,6 +708,7 @@ ${pageContent}
     if (kOpenAI) kOpenAI.value = apiKeys.openai || '';
     if (kAnthropic) kAnthropic.value = apiKeys.anthropic || '';
     if (kOpenRouter) kOpenRouter.value = apiKeys.openrouter || '';
+    if (kNvidia) kNvidia.value = apiKeys.nvidia || '';
     if (kCustom) kCustom.value = apiKeys.customKey || '';
     if (kCustomUrl) kCustomUrl.value = apiKeys.customUrl || '';
     if (kCustomModel) kCustomModel.value = apiKeys.customModel || '';

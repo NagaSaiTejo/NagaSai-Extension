@@ -46,7 +46,7 @@
   let panelOpen = false;
   let currentView = 'chat';
   let authState = { signedIn: false, user: null, token: null };
-  let apiKeys = { google: '', groq: '', openai: '', anthropic: '', openrouter: '', customKey: '', customUrl: '', customModel: '' };
+  let apiKeys = { google: '', groq: '', openai: '', anthropic: '', openrouter: '', nvidia: '', customKey: '', customUrl: '', customModel: '' };
   let chatHistory = [];
   let selectedProvider = 'pollinations';
   let selectedModel = 'openai';
@@ -688,6 +688,7 @@
       openai: q('#nagasai-key-openai')?.value.trim() ?? apiKeys.openai ?? '',
       anthropic: q('#nagasai-key-anthropic')?.value.trim() ?? apiKeys.anthropic ?? '',
       openrouter: q('#nagasai-key-openrouter')?.value.trim() ?? apiKeys.openrouter ?? '',
+      nvidia: q('#nagasai-key-nvidia')?.value.trim() ?? apiKeys.nvidia ?? '',
       // Bug #3 Fix: preserve custom provider fields instead of wiping them
       customKey: q('#nagasai-key-custom')?.value.trim() ?? apiKeys.customKey ?? '',
       customUrl: q('#nagasai-key-customurl')?.value.trim() ?? apiKeys.customUrl ?? '',
@@ -697,8 +698,11 @@
     if (inputVal) {
       if (inputVal.startsWith('AIza')) { newKeys.google = inputVal; identifiedProvider = 'google'; }
       else if (inputVal.startsWith('gsk_')) { newKeys.groq = inputVal; identifiedProvider = 'groq'; }
+      else if (inputVal.startsWith('sk-ant-')) { newKeys.anthropic = inputVal; identifiedProvider = 'anthropic'; }
+      else if (inputVal.startsWith('sk-or-')) { newKeys.openrouter = inputVal; identifiedProvider = 'openrouter'; }
+      else if (inputVal.startsWith('nvapi-')) { newKeys.nvidia = inputVal; identifiedProvider = 'nvidia'; }
       else if (inputVal.startsWith('sk-')) { newKeys.openai = inputVal; identifiedProvider = 'openai'; }
-      else { newKeys.openai = inputVal; identifiedProvider = 'openai'; }
+      else { newKeys.customKey = inputVal; identifiedProvider = 'custom'; }
     }
 
     const res = await sendMsg({ type: T.SAVE_API_KEYS, payload: newKeys });
@@ -800,8 +804,9 @@ ${pageContent}
       const fallbackChain = [
         { provider: selectedProvider, model: selectedModel, label: 'Selected AI' },
         { provider: 'google', model: 'gemini-3.6-flash', label: 'Gemini', available: !!apiKeys.google?.trim() },
-        { provider: 'groq', model: 'llama-3.3-70b-versatile', label: 'Groq', available: !!apiKeys.groq?.trim() },
-        { provider: 'openrouter', model: 'openrouter/free', label: 'OpenRouter Free', available: !!apiKeys.openrouter?.trim() },
+        { provider: 'groq', model: 'qwen/qwen3.8-27b', label: 'Groq', available: !!apiKeys.groq?.trim() },
+        { provider: 'openrouter', model: 'openrouter/free', label: 'OpenRouter', available: !!apiKeys.openrouter?.trim() },
+        { provider: 'nvidia', model: 'openai/gpt-oss-20b', label: 'NVIDIA NIM', available: !!apiKeys.nvidia?.trim() },
         { provider: 'anthropic', model: 'claude-3-5-haiku-20241022', label: 'Claude Haiku', available: !!apiKeys.anthropic?.trim() },
         { provider: 'pollinations', model: 'openai', label: 'Free AI (No Key)', available: true }
       ].filter((item, index, self) => 
@@ -820,15 +825,7 @@ ${pageContent}
       for (let i = 0; i < fallbackChain.length; i++) {
         const attempt = fallbackChain[i];
 
-        if (i > 0) {
-          const errorMsg = lastError ? lastError.message : 'Unknown error';
-          chatHistory.push({
-            role: 'assistant',
-            content: `⚠️ **${fallbackChain[i-1].label} API Error:** ${errorMsg}\n\nSwitching to ${attempt.label}...`
-          });
-          renderMessages();
-          await new Promise(r => setTimeout(r, 500));
-        }
+        if (i > 0) await new Promise(r => setTimeout(r, 300));
 
         try {
           await new Promise((resolve, reject) => {
@@ -847,12 +844,12 @@ ${pageContent}
             currentPort.onMessage.addListener((msg) => {
               if (msg.type === 'CHUNK') {
                 fullResponse = msg.accumulated;
-                chatHistory[chatHistory.length - 1].content = msg.accumulated;
-                renderMessages();
+                chatHistory[assistantMsgIdx].content = msg.accumulated;
+                updateStreamingBubble(msg.accumulated);
               } else if (msg.type === 'DONE') {
                 clearTimeout(timeoutId);
                 fullResponse = msg.response;
-                chatHistory[chatHistory.length - 1].content = msg.response;
+                chatHistory[assistantMsgIdx].content = msg.response;
                 saveChatHistory();
                 renderMessages();
                 currentPort = null;
@@ -889,7 +886,7 @@ ${pageContent}
 
       setLoading(false);
       if (!fullResponse) {
-        chatHistory.push({ role: 'assistant', content: `⚠️ **Exception**: ${lastError?.message || 'Unknown error. Check your API key in Settings.'}` });
+        chatHistory[assistantMsgIdx].content = `⚠️ **Unable to get a response:** ${lastError?.message || 'Check your API key in Settings and try again.'}`;
         saveChatHistory();
         renderMessages();
         setTimeout(() => scrollToNewAssistantMessage(), 30);
@@ -1052,6 +1049,7 @@ ${pageContent}
     const kOpenAI = q('#nagasai-key-openai');
     const kAnthropic = q('#nagasai-key-anthropic');
     const kOpenRouter = q('#nagasai-key-openrouter');
+    const kNvidia = q('#nagasai-key-nvidia');
     const kCustom = q('#nagasai-key-custom');
     const kCustomUrl = q('#nagasai-key-customurl');
     const kCustomModel = q('#nagasai-key-custommodel');
@@ -1060,6 +1058,7 @@ ${pageContent}
     if (kOpenAI) kOpenAI.value = apiKeys.openai || '';
     if (kAnthropic) kAnthropic.value = apiKeys.anthropic || '';
     if (kOpenRouter) kOpenRouter.value = apiKeys.openrouter || '';
+    if (kNvidia) kNvidia.value = apiKeys.nvidia || '';
     if (kCustom) kCustom.value = apiKeys.customKey || '';
     if (kCustomUrl) kCustomUrl.value = apiKeys.customUrl || '';
     if (kCustomModel) kCustomModel.value = apiKeys.customModel || '';
@@ -1169,6 +1168,28 @@ ${pageContent}
       container.appendChild(loader);
     }
 
+    scrollToBottom();
+  }
+
+  // Update only the active answer node while chunks arrive. Rebuilding the
+  // entire conversation for every token causes the visible blinking/flicker.
+  function updateStreamingBubble(text) {
+    const container = q('#nagasai-messages');
+    if (!container) return;
+
+    let bubble = container.querySelector('.nagasai-msg--assistant:last-child .nagasai-msg-bubble');
+    if (!bubble || bubble.classList.contains('nagasai-typing')) {
+      const loader = container.querySelector('.nagasai-msg--assistant:last-child');
+      if (loader) loader.remove();
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'nagasai-msg nagasai-msg--assistant';
+      wrapper.innerHTML = '<div class="nagasai-msg-label">Assistant</div><div class="nagasai-msg-bubble"></div>';
+      container.appendChild(wrapper);
+      bubble = wrapper.querySelector('.nagasai-msg-bubble');
+    }
+
+    bubble.innerHTML = formatMessage(text) + '<span class="ns-cursor"></span>';
     scrollToBottom();
   }
 

@@ -5,18 +5,22 @@ window.NagaSaiShared = {
     pollinations: {
       label: 'Free AI (No Key)',
       badge: 'Free',
-      models: [['openai', '⚡ GPT-4o Mini (Free)']]
+      models: [
+        ['openai', 'GPT-4o (Free)'],
+        ['mistral', 'Mistral (Free)'],
+        ['llama', 'Llama 3 (Free)'],
+        ['qwen', 'Qwen Coder (Free)']
+      ]
     },
     google: {
       label: 'Google Gemini',
       badge: 'API Key',
       requiresKey: true,
       models: [
-        ['gemini-3.6-flash', '⚡ Gemini 3.6 Flash (Fastest)'],
+        ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+        ['gemini-3.6-flash', 'Gemini 3.6 Flash'],
         ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
-        ['gemini-2.5-flash', 'Gemini 2.5 Flash(Old key users)'],
         ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite'],
-        ['gemini-flash-latest', 'Gemini Flash Latest'],
         ['gemini-flash-lite-latest', 'Gemini Flash-Lite Latest']
       ],
       keyUrl: 'https://aistudio.google.com/app/apikey'
@@ -26,9 +30,9 @@ window.NagaSaiShared = {
       badge: 'API Key',
       requiresKey: true,
       models: [
-        ['llama-3.3-70b-versatile', '⚡ Llama 3.3 70B (Fast)'],
-        ['openai/gpt-oss-120b', 'OpenAI GPT OSS 120B'],
-        ['openai/gpt-oss-20b', 'OpenAI GPT OSS 20B']
+        ['qwen/qwen3.8-27b', 'Qwen 3.8 27B Vision'],
+        ['openai/gpt-oss-120b', 'GPT OSS 120B'],
+        ['openai/gpt-oss-20b', 'GPT OSS 20B']
       ],
       keyUrl: 'https://console.groq.com/keys'
     },
@@ -55,14 +59,32 @@ window.NagaSaiShared = {
       keyUrl: 'https://console.anthropic.com/settings/keys'
     },
     openrouter: {
-      label: 'OpenRouter (Free)',
+      label: 'OpenRouter',
       badge: 'API Key',
       requiresKey: true,
       models: [
-        ['openrouter/free', 'Auto Free Router (Unlimited)'],
-        ['google/gemma-3-27b-it', 'Gemma 3 27B']
+        ['liquid/lfm-2.5-2.6b:free', 'Liquid LFM 2.5'],
+        ['cohere/north-mini-code:free', 'Cohere North Mini Code'],
+        ['nvidia/nemotron-3-super-120b-a12b:free', 'Nemotron 3 Super 120B'],
+        ['openrouter/auto', 'Auto Router'],
+        ['openrouter/free', 'Auto Free Router'],
+        ['deepseek/deepseek-v4-flash-0731', 'DeepSeek V4 Flash'],
+        ['nvidia/nemotron-3.5-lightning:free', 'Nemotron 3.5 Lightning'],
+        ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'Nemotron 3 Nano Omni']
       ],
       keyUrl: 'https://openrouter.ai/settings/keys'
+    },
+    nvidia: {
+      label: 'NVIDIA NIM',
+      badge: 'API Key',
+      requiresKey: true,
+      models: [
+        ['meta/llama-3.2-11b-vision-instruct', 'Llama 3.2 11B Vision'],
+        ['nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra 550B'],
+        ['nvidia/nemotron-3-super-120b-a12b', 'Nemotron 3 Super 120B'],
+        ['openai/gpt-oss-20b', 'GPT OSS 20B']
+      ],
+      keyUrl: 'https://build.nvidia.com/models'
     },
     custom: {
       label: 'Custom / Local API',
@@ -73,7 +95,7 @@ window.NagaSaiShared = {
     }
   },
 
-  MAX_CONTEXT_MESSAGES: 10,
+  MAX_CONTEXT_MESSAGES: 24,
 
   formatMessage: function (text) {
     if (!text || typeof text !== 'string') return '';
@@ -209,6 +231,10 @@ window.NagaSaiShared = {
             <div class="nagasai-key-group">
               <label>OpenRouter Key <a href="${this.PROVIDERS.openrouter.keyUrl}" target="_blank">(Get free models)</a></label>
               <input type="password" id="nagasai-key-openrouter" placeholder="sk-or-v1-..." value="" />
+            </div>
+            <div class="nagasai-key-group">
+              <label>NVIDIA NIM API Key <a href="${this.PROVIDERS.nvidia.keyUrl}" target="_blank">(Get key)</a></label>
+              <input type="password" id="nagasai-key-nvidia" placeholder="nvapi-..." value="" />
             </div>
             <hr style="border:0;height:1px;background:rgba(255,255,255,0.1);margin:12px 0;">
             <div class="nagasai-key-group">

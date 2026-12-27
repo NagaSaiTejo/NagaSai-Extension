@@ -105,6 +105,7 @@ async function getApiKeys(sendResponse) {
       openai: maskKey(realKeys.openai),
       anthropic: maskKey(realKeys.anthropic),
       openrouter: maskKey(realKeys.openrouter),
+      nvidia: maskKey(realKeys.nvidia),
       customKey: maskKey(realKeys.customKey),
       customUrl: realKeys.customUrl || '',
       customModel: realKeys.customModel || ''
