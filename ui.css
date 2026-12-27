@@ -1,87 +1,73 @@
-/* ============================================================
-   NagaSai AI — Premium Extension UI v4
-   Design: Deep navy base + indigo/violet accent gradient
-   Fixes: Flicker-free streaming, premium code blocks, polished UX
-   ============================================================ */
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
-/* ─── Design Tokens — Dark Theme (Default) ─────────────────── */
+/* Shared monochrome palette for the floating panel and Chrome side panel. */
 #nagasai-root {
-  --ns-accent-1: #6366f1;
-  --ns-accent-2: #8b5cf6;
-  --ns-accent-3: #a78bfa;
-  --ns-accent-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
-  --ns-accent-glow: rgba(99, 102, 241, 0.3);
-
-  --ns-text-solid: #ffffff;
-  --ns-text-primary: #e2e8f0;
-  --ns-text-secondary: rgba(226, 232, 240, 0.55);
-  --ns-text-placeholder: rgba(226, 232, 240, 0.3);
-  --ns-text-accent: #a5b4fc;
-  --ns-text-code: #c9d1d9;
-
-  --ns-bg-panel: #0d1117;
-  --ns-bg-header: #161b27;
-  --ns-bg-model-bar: #111827;
-  --ns-bg-input-row: #0d1117;
-  --ns-bg-input: #1e2433;
-  --ns-bg-input-focus: #252d3d;
-  --ns-bg-select: #1e2433;
-  --ns-bg-msg-user: linear-gradient(135deg, #4f46e5, #7c3aed);
-  --ns-bg-msg-assistant: #161b27;
-  --ns-bg-item: #1e2433;
-  --ns-bg-item-hover: #252d3d;
-  --ns-bg-code: #0d1117;
-  --ns-bg-code-header: #161b27;
-
-  --ns-border-light: rgba(99, 102, 241, 0.08);
-  --ns-border-medium: rgba(99, 102, 241, 0.15);
-  --ns-border-heavy: rgba(99, 102, 241, 0.25);
-  --ns-border-focus: rgba(99, 102, 241, 0.6);
-  --ns-border-code: rgba(99, 102, 241, 0.2);
-  --ns-border-msg: rgba(99, 102, 241, 0.12);
-
-  --ns-shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(99,102,241,0.1);
-  --ns-shadow-send: 0 4px 20px rgba(99, 102, 241, 0.5);
-  --ns-shadow-msg: 0 2px 8px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+  --ns-bg-panel: #000;
+  --ns-surface: #141414;
+  --ns-raised: #202020;
+  --ns-hover: #303030;
+  --ns-text-solid: #fff;
+  --ns-text-primary: #f2f2f2;
+  --ns-text-secondary: #b5b5b5;
+  --ns-text-placeholder: #999;
+  --ns-border-light: #252525;
+  --ns-border-medium: #383838;
+  --ns-border-heavy: #555;
+  --ns-bg-msg-user: #292929;
+  --ns-error: #ff9999;
+  --ns-success: #88dfa3;
+  --ns-shadow-panel: 0 12px 40px rgb(0 0 0 / 35%);
 }
 
-/* ─── Light Theme ──────────────────────────────────────────── */
-@media (prefers-color-scheme: light) {
-  #nagasai-root {
-    --ns-text-solid: #1e1b4b;
-    --ns-text-primary: #1e293b;
-    --ns-text-secondary: rgba(30, 41, 59, 0.65);
-    --ns-text-placeholder: rgba(30, 41, 59, 0.4);
-    --ns-text-accent: #4f46e5;
-    --ns-text-code: #1e293b;
+#nagasai-root.ns-light-theme {
+  color-scheme: light;
+  --ns-bg-panel: #fff;
+  --ns-surface: #fafafa;
+  --ns-raised: #f3f3f3;
+  --ns-hover: #e7e7e7;
+  --ns-text-solid: #000;
+  --ns-text-primary: #171717;
+  --ns-text-secondary: #565656;
+  --ns-text-placeholder: #686868;
+  --ns-border-light: #ebebeb;
+  --ns-border-medium: #d9d9d9;
+  --ns-border-heavy: #aaa;
+  --ns-bg-msg-user: #ededed;
+  --ns-error: #a11b1b;
+  --ns-success: #126333;
+  --ns-shadow-panel: 0 12px 40px rgb(0 0 0 / 14%);
+}
 
-    --ns-bg-panel: #f8fafc;
-    --ns-bg-header: #ffffff;
-    --ns-bg-model-bar: #f1f5f9;
-    --ns-bg-input-row: #f8fafc;
-    --ns-bg-input: #ffffff;
-    --ns-bg-input-focus: #f1f5f9;
-    --ns-bg-select: #ffffff;
-    --ns-bg-msg-user: linear-gradient(135deg, #4f46e5, #7c3aed);
-    --ns-bg-msg-assistant: #ffffff;
-    --ns-bg-item: #f1f5f9;
-    --ns-bg-item-hover: #e2e8f0;
-    --ns-bg-code: #f8fafc;
-    --ns-bg-code-header: #f1f5f9;
+#nagasai-root {
+  accent-color: var(--ns-text-solid);
+  --ns-text-accent: var(--ns-text-solid);
+  --ns-text-code: var(--ns-text-primary);
+  --ns-bg-header: var(--ns-bg-panel);
+  --ns-bg-model-bar: var(--ns-bg-panel);
+  --ns-bg-input-row: var(--ns-bg-panel);
+  --ns-bg-input: var(--ns-raised);
+  --ns-bg-input-focus: var(--ns-surface);
+  --ns-bg-select: var(--ns-raised);
+  --ns-bg-msg-assistant: var(--ns-surface);
+  --ns-bg-item: var(--ns-raised);
+  --ns-bg-item-hover: var(--ns-hover);
+  --ns-bg-code: var(--ns-bg-panel);
+  --ns-bg-code-header: var(--ns-raised);
+  --ns-border-focus: var(--ns-text-solid);
+  --ns-border-code: var(--ns-border-medium);
+  --ns-border-msg: var(--ns-border-light);
+  --ns-shadow-send: none;
+  --ns-shadow-msg: none;
+}
 
-    --ns-border-light: rgba(99, 102, 241, 0.08);
-    --ns-border-medium: rgba(99, 102, 241, 0.15);
-    --ns-border-heavy: rgba(99, 102, 241, 0.25);
-    --ns-border-focus: rgba(99, 102, 241, 0.5);
-    --ns-border-code: rgba(99, 102, 241, 0.15);
-    --ns-border-msg: rgba(99, 102, 241, 0.12);
-
-    --ns-shadow-panel: 0 10px 40px rgba(0, 0, 0, 0.12);
-    --ns-shadow-send: 0 4px 16px rgba(99, 102, 241, 0.4);
-    --ns-shadow-msg: 0 1px 4px rgba(0, 0, 0, 0.08);
-  }
+#nagasai-root :focus-visible { outline-color: var(--ns-text-solid); }
+#nagasai-root ::selection { background: var(--ns-text-solid); color: var(--ns-bg-panel); }
+#ns-checks button {
+  background: var(--ns-raised);
+  color: var(--ns-text-primary);
+  border: 1px solid var(--ns-border-medium);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
 }
 
 /* ─── Global Reset ──────────────────────────────────────────── */
@@ -110,8 +96,8 @@
   width: 36px !important;
   height: 36px !important;
   border-radius: 50% !important;
-  background: var(--ns-accent-grad) !important;
-  box-shadow: 0 4px 16px var(--ns-accent-glow) !important;
+  background: var(--ns-text-solid) !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 15%) !important;
   cursor: pointer !important;
   z-index: 2147483646 !important;
   display: flex !important;
@@ -126,7 +112,7 @@
 
 #nagasai-toggle:hover {
   transform: scale(1.1) !important;
-  box-shadow: 0 6px 24px var(--ns-accent-glow) !important;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 15%) !important;
   opacity: 1 !important;
 }
 
@@ -141,7 +127,7 @@
   font-size: 16px !important;
   font-weight: 700 !important;
   font-style: italic !important;
-  color: #ffffff !important;
+  color: var(--ns-bg-panel) !important;
   line-height: 1 !important;
 }
 
@@ -156,7 +142,7 @@
   min-width: 300px !important;
   min-height: 320px !important;
   max-width: 90vw !important;
-  max-height: 90vh !important;
+  max-height: min(90vh, calc(100vh - 66px)) !important;
   resize: both !important;
   background: var(--ns-bg-panel) !important;
   border-radius: 16px !important;
@@ -192,7 +178,7 @@
   left: 0 !important;
   right: 0 !important;
   height: 1px !important;
-  background: var(--ns-accent-grad) !important;
+  background: var(--ns-text-solid) !important;
   opacity: 0.4 !important;
 }
 
@@ -213,10 +199,7 @@
 .nagasai-title {
   font-size: 14px !important;
   font-weight: 700 !important;
-  background: var(--ns-accent-grad) !important;
-  -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  background-clip: text !important;
+  color: var(--ns-text-solid) !important;
   letter-spacing: -0.3px !important;
 }
 
@@ -298,7 +281,7 @@
   border-radius: 6px !important;
   background: rgba(239, 68, 68, 0.1) !important;
   border: 1px solid rgba(239, 68, 68, 0.25) !important;
-  color: #fca5a5 !important;
+  color: var(--ns-error) !important;
   cursor: pointer !important;
   transition: background 0.15s !important;
   font-family: inherit !important;
@@ -357,11 +340,11 @@
   height: 64px !important;
   margin: 0 auto 18px !important;
   border-radius: 18px !important;
-  background: var(--ns-accent-grad) !important;
+  background: var(--ns-text-solid) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  box-shadow: 0 8px 32px var(--ns-accent-glow) !important;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 15%) !important;
 }
 
 .nagasai-signin-logo span {
@@ -403,7 +386,7 @@
 }
 
 #nagasai-signin-error {
-  color: #f87171 !important;
+  color: var(--ns-error) !important;
   font-size: 11px !important;
   margin-top: 8px !important;
   min-height: 14px !important;
@@ -423,7 +406,7 @@
   font-weight: 600 !important;
   padding: 3px 9px !important;
   border-radius: 20px !important;
-  background: rgba(99, 102, 241, 0.15) !important;
+  background: var(--ns-hover) !important;
   border: 1px solid var(--ns-border-heavy) !important;
   color: var(--ns-text-accent) !important;
 }
@@ -469,6 +452,8 @@
 }
 
 .nagasai-select-wrap {
+  min-width:0;
+  text-align:left!important;
   display: flex !important;
   flex-direction: column !important;
   gap: 2px !important;
@@ -496,7 +481,7 @@
   appearance: none !important;
   cursor: pointer !important;
   outline: none !important;
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgba(99,102,241,0.7)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e") !important;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e") !important;
   background-repeat: no-repeat !important;
   background-position: right 5px center !important;
   background-size: 10px !important;
@@ -505,7 +490,7 @@
 
 .nagasai-select:focus {
   border-color: var(--ns-border-focus) !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1) !important;
+  box-shadow: 0 0 0 2px var(--ns-hover) !important;
 }
 
 /* ─── Messages ───────────────────────────────────────────────── */
@@ -531,7 +516,7 @@
 }
 
 #nagasai-messages::-webkit-scrollbar-thumb:hover {
-  background: var(--ns-accent-1) !important;
+  background: var(--ns-text-solid) !important;
   opacity: 0.6 !important;
 }
 
@@ -539,17 +524,17 @@
 .nagasai-empty-state {
   display: flex !important;
   flex-direction: column !important;
-  align-items: center !important;
-  text-align: center !important;
-  padding: 24px 12px 12px !important;
-  gap: 10px !important;
+  align-items: stretch !important;
+  text-align: left !important;
+  padding: 2px 1px !important;
+  gap: 5px !important;
 }
 
 .nagasai-empty-icon {
-  width: 52px !important;
-  height: 52px !important;
+  width: 36px !important;
+  height: 36px !important;
   border-radius: 16px !important;
-  background: linear-gradient(135deg, rgba(99,102,241,0.15), rgba(139,92,246,0.15)) !important;
+  background: var(--ns-raised) !important;
   border: 1px solid var(--ns-border-medium) !important;
   display: flex !important;
   align-items: center !important;
@@ -565,9 +550,9 @@
 }
 
 .nagasai-page-title {
-  font-size: 10.5px !important;
+  font-size: 11.5px !important;
   color: var(--ns-text-secondary) !important;
-  font-style: italic !important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   line-height: 1.4 !important;
 }
 
@@ -580,7 +565,7 @@
 }
 
 .nagasai-suggestion {
-  padding: 8px 12px !important;
+  padding: 7px 10px !important;
   border-radius: 10px !important;
   background: var(--ns-bg-item) !important;
   border: 1px solid var(--ns-border-medium) !important;
@@ -597,7 +582,7 @@
 
 .nagasai-suggestion::before {
   content: '→' !important;
-  color: var(--ns-accent-1) !important;
+  color: var(--ns-text-solid) !important;
   font-size: 12px !important;
   flex-shrink: 0 !important;
 }
@@ -647,7 +632,7 @@
 
 .nagasai-msg--user .nagasai-msg-bubble {
   background: var(--ns-bg-msg-user) !important;
-  color: #ffffff !important;
+  color: var(--ns-text-primary) !important;
   border-bottom-right-radius: 4px !important;
   border: none !important;
   white-space: pre-wrap !important;
@@ -663,13 +648,13 @@
 }
 
 .nagasai-msg-bubble code {
-  background: rgba(99, 102, 241, 0.12) !important;
+  background: var(--ns-hover) !important;
   padding: 1px 5px !important;
   border-radius: 4px !important;
   font-size: 11.5px !important;
   font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace !important;
-  color: #a5b4fc !important;
-  border: 1px solid rgba(99, 102, 241, 0.2) !important;
+  color: var(--ns-text-code) !important;
+  border: 1px solid var(--ns-border-medium) !important;
 }
 
 /* ─── Streaming Cursor ───────────────────────────────────────── */
@@ -677,7 +662,7 @@
   display: inline-block !important;
   width: 2px !important;
   height: 1em !important;
-  background: var(--ns-accent-1) !important;
+  background: var(--ns-text-solid) !important;
   border-radius: 2px !important;
   margin-left: 2px !important;
   vertical-align: text-bottom !important;
@@ -701,7 +686,7 @@
   width: 7px !important;
   height: 7px !important;
   border-radius: 50% !important;
-  background: var(--ns-accent-1) !important;
+  background: var(--ns-text-solid) !important;
   animation: nagasai-bounce 1.4s ease infinite !important;
   opacity: 0.7 !important;
 }
@@ -715,11 +700,49 @@
   display: flex !important;
   flex-direction: column !important;
   gap: 8px !important;
-  padding: 10px 12px 13px !important;
+  padding: 9px 12px 6px !important;
   border-top: 1px solid var(--ns-border-light) !important;
   background: var(--ns-bg-input-row) !important;
   flex-shrink: 0 !important;
 }
+
+.ns-context {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--ns-text-primary);
+}
+
+#ns-context {
+  appearance: none;
+  margin: 0;
+  width: 24px;
+  height: 14px;
+  border-radius: 10px;
+  background: #767676;
+  cursor: pointer;
+}
+
+#ns-context::before {
+  content: "";
+  display: block;
+  margin: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: white;
+}
+
+#ns-context:checked { background: var(--ns-text-solid); }
+#ns-context:checked::before {
+  background: var(--ns-bg-panel);
+  transform: translateX(10px);
+}
+#ns-context:focus-visible { outline: 2px solid var(--ns-text-solid); outline-offset: 2px; }
 
 .nagasai-screenshot-preview-wrap {
   display: none !important;
@@ -804,7 +827,7 @@
 }
 
 .nagasai-mic-btn.nagasai-mic-recording {
-  color: #f87171 !important;
+  color: var(--ns-error) !important;
   background: rgba(239, 68, 68, 0.1) !important;
   animation: nagasai-mic-pulse 1s ease-in-out infinite !important;
 }
@@ -845,7 +868,7 @@
 .nagasai-input:focus {
   border-color: var(--ns-border-focus) !important;
   background: var(--ns-bg-input-focus) !important;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1) !important;
+  box-shadow: 0 0 0 3px var(--ns-hover) !important;
 }
 
 /* ─── Send Button ────────────────────────────────────────────── */
@@ -854,9 +877,9 @@
   height: 36px !important;
   min-width: 36px !important;
   border-radius: 12px !important;
-  background: var(--ns-accent-grad) !important;
+  background: var(--ns-text-solid) !important;
   border: none !important;
-  color: #ffffff !important;
+  color: var(--ns-bg-panel) !important;
   cursor: pointer !important;
   display: flex !important;
   align-items: center !important;
@@ -868,7 +891,7 @@
 
 .nagasai-send-btn:hover {
   transform: scale(1.07) !important;
-  box-shadow: 0 6px 28px rgba(99, 102, 241, 0.65) !important;
+  box-shadow: 0 6px 28px rgb(0 0 0 / 18%) !important;
 }
 
 .nagasai-send-btn:disabled {
@@ -997,7 +1020,7 @@
 
 .nagasai-key-group input:focus {
   border-color: var(--ns-border-focus) !important;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1) !important;
+  box-shadow: 0 0 0 3px var(--ns-hover) !important;
 }
 
 .nagasai-key-group input::placeholder {
@@ -1061,7 +1084,7 @@
   display: flex !important;
   align-items: center !important;
   gap: 4px !important;
-  background: rgba(99, 102, 241, 0.1) !important;
+  background: var(--ns-hover) !important;
   border: 1px solid var(--ns-border-medium) !important;
   color: var(--ns-text-secondary) !important;
   border-radius: 6px !important;
@@ -1077,14 +1100,14 @@
 }
 
 .nagasai-copy-btn:hover {
-  background: rgba(99, 102, 241, 0.2) !important;
+  background: var(--ns-border-medium) !important;
   color: var(--ns-text-accent) !important;
   border-color: var(--ns-border-focus) !important;
 }
 
 .nagasai-copy-btn.copied {
   background: rgba(34, 197, 94, 0.15) !important;
-  color: #86efac !important;
+  color: var(--ns-success) !important;
   border-color: rgba(34, 197, 94, 0.35) !important;
 }
 
@@ -1121,77 +1144,6 @@
   font-size: inherit !important;
 }
 
-/* ─── Manual Theme Overrides ─────────────────────────────────── */
-#nagasai-root.ns-dark-theme {
-  --ns-accent-1: #6366f1 !important;
-  --ns-accent-2: #8b5cf6 !important;
-  --ns-accent-grad: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
-  --ns-accent-glow: rgba(99, 102, 241, 0.3) !important;
-  --ns-text-solid: #ffffff !important;
-  --ns-text-primary: #e2e8f0 !important;
-  --ns-text-secondary: rgba(226, 232, 240, 0.55) !important;
-  --ns-text-placeholder: rgba(226, 232, 240, 0.3) !important;
-  --ns-text-accent: #a5b4fc !important;
-  --ns-text-code: #c9d1d9 !important;
-  --ns-bg-panel: #0d1117 !important;
-  --ns-bg-header: #161b27 !important;
-  --ns-bg-model-bar: #111827 !important;
-  --ns-bg-input-row: #0d1117 !important;
-  --ns-bg-input: #1e2433 !important;
-  --ns-bg-input-focus: #252d3d !important;
-  --ns-bg-select: #1e2433 !important;
-  --ns-bg-msg-user: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
-  --ns-bg-msg-assistant: #161b27 !important;
-  --ns-bg-item: #1e2433 !important;
-  --ns-bg-item-hover: #252d3d !important;
-  --ns-bg-code: #0d1117 !important;
-  --ns-bg-code-header: #161b27 !important;
-  --ns-border-light: rgba(99, 102, 241, 0.08) !important;
-  --ns-border-medium: rgba(99, 102, 241, 0.15) !important;
-  --ns-border-heavy: rgba(99, 102, 241, 0.25) !important;
-  --ns-border-focus: rgba(99, 102, 241, 0.6) !important;
-  --ns-border-code: rgba(99, 102, 241, 0.2) !important;
-  --ns-border-msg: rgba(99, 102, 241, 0.12) !important;
-  --ns-shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(99,102,241,0.1) !important;
-  --ns-shadow-send: 0 4px 20px rgba(99, 102, 241, 0.5) !important;
-  --ns-shadow-msg: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
-}
-
-#nagasai-root.ns-light-theme {
-  --ns-accent-1: #4f46e5 !important;
-  --ns-accent-2: #7c3aed !important;
-  --ns-accent-grad: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
-  --ns-accent-glow: rgba(79, 70, 229, 0.25) !important;
-  --ns-text-solid: #1e1b4b !important;
-  --ns-text-primary: #1e293b !important;
-  --ns-text-secondary: rgba(30, 41, 59, 0.65) !important;
-  --ns-text-placeholder: rgba(30, 41, 59, 0.4) !important;
-  --ns-text-accent: #4f46e5 !important;
-  --ns-text-code: #1e293b !important;
-  --ns-bg-panel: #f8fafc !important;
-  --ns-bg-header: #ffffff !important;
-  --ns-bg-model-bar: #f1f5f9 !important;
-  --ns-bg-input-row: #f8fafc !important;
-  --ns-bg-input: #ffffff !important;
-  --ns-bg-input-focus: #f1f5f9 !important;
-  --ns-bg-select: #ffffff !important;
-  --ns-bg-msg-user: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
-  --ns-bg-msg-assistant: #ffffff !important;
-  --ns-bg-item: #f1f5f9 !important;
-  --ns-bg-item-hover: #e2e8f0 !important;
-  --ns-bg-code: #f8fafc !important;
-  --ns-bg-code-header: #f1f5f9 !important;
-  --ns-border-light: rgba(79, 70, 229, 0.08) !important;
-  --ns-border-medium: rgba(79, 70, 229, 0.15) !important;
-  --ns-border-heavy: rgba(79, 70, 229, 0.25) !important;
-  --ns-border-focus: rgba(79, 70, 229, 0.5) !important;
-  --ns-border-code: rgba(79, 70, 229, 0.15) !important;
-  --ns-border-msg: rgba(79, 70, 229, 0.1) !important;
-  --ns-shadow-panel: 0 10px 40px rgba(0, 0, 0, 0.12) !important;
-  --ns-shadow-send: 0 4px 16px rgba(79, 70, 229, 0.4) !important;
-  --ns-shadow-msg: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
-}
-
 /* ─── Locked Guest Mode ────────────────────────────────────────── */
 #nagasai-locked-message {
   display: none !important;
@@ -1208,3 +1160,114 @@
 }
 
 /* ─── sidepanel.html overrides ───────────────────────────────── */
+
+/* Shared controls, scoped to the extension root. */
+#nagasai-root [hidden] {display:none!important}
+#nagasai-root :is(.ns-strip,.ns-actions,.ns-line,.ns-selection) {
+  display:flex;align-items:center;gap:5px;min-width:0;
+}
+.ns-strip {padding:5px 12px;border-bottom:1px solid var(--ns-border-light);font-size:11px}
+.ns-strip span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ns-text-secondary);margin-left:auto}
+#nagasai-root :is(.ns-strip,.ns-actions,.ns-drawer,.ns-options,.ns-selection,.ns-crop) button {
+  color:var(--ns-text-primary);background:var(--ns-raised);border:1px solid var(--ns-border-medium);
+  font-weight:500;line-height:1.4;font-family:inherit;font-size:11px;cursor:pointer;padding:5px 8px;border-radius:8px;
+}
+#nagasai-root :is(.ns-strip,.ns-actions,.ns-drawer,.ns-options,.ns-selection,.ns-crop) button:hover {background:var(--ns-hover)}
+#nagasai-root :is(.ns-strip,.ns-actions) button {border:0;background:transparent;white-space:nowrap;padding:4px 5px}
+#nagasai-root [data-new] {font-weight:650;background:var(--ns-raised)}
+.ns-notice {font-size:11px;padding:6px 12px;background:var(--ns-surface);overflow-wrap:anywhere}
+.ns-notice button {color:inherit;background:none;border:0;text-decoration:underline;cursor:pointer;font:inherit;font-weight:600}
+#nagasai-chat-screen {position:relative}
+.ns-drawer {
+  z-index:3;position:absolute;inset:5px 7px auto;max-height:calc(100% - 10px);overflow:auto;
+  background:var(--ns-bg-panel);border-radius:12px;padding:12px;box-shadow:var(--ns-shadow-panel);
+  border:1px solid var(--ns-border-heavy);font-size:12px;overflow-wrap:anywhere;
+}
+.ns-grid {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ns-line {justify-content:space-between;margin:4px 0 9px}
+.ns-line button:first-child {flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nagasai-root .ns-model-row {margin:5px 0}
+#nagasai-root .ns-model-row button:first-child {
+  white-space:normal;overflow-wrap:anywhere;min-width:0;font-size:12px;font-weight:600;
+}
+.ns-model-row small {display:block;font-size:11px;color:var(--ns-text-secondary);font-weight:400}
+#nagasai-root .ns-model-row button:last-child {font-size:16px}
+#nagasai-root .ns-grid button {text-align:left}
+#nagasai-root .ns-strip button {font-size:12px}
+#nagasai-root .ns-strip .ns-exit {background:var(--ns-raised);font-size:11px}
+#nagasai-root .ns-welcome {font-size:12px;line-height:1.5;color:var(--ns-text-secondary)}
+#nagasai-root .ns-welcome button {margin-top:6px;color:var(--ns-bg-panel)!important;background:var(--ns-text-solid)!important}
+#nagasai-root .ns-welcome button::before {display:none}
+#nagasai-root .ns-back {display:none;background:none;border:0;color:var(--ns-text-primary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:3px 0}
+#nagasai-panel:has(#nagasai-settings-screen.ns-show) .ns-back {display:block}
+#nagasai-panel:has(#nagasai-settings-screen.ns-show) :is(.nagasai-title,#nagasai-clear,#nagasai-export-btn,#nagasai-settings-btn) {display:none!important}
+#nagasai-root #nagasai-header::after {display:none!important}
+#nagasai-root #nagasai-settings-screen {scrollbar-width:thin;scrollbar-color:var(--ns-border-heavy) transparent}
+.ns-actions {flex-wrap:wrap;max-width:100%;color:var(--ns-text-secondary)}
+#nagasai-root .ns-actions button {font-size:10px;color:var(--ns-text-secondary)}
+.ns-actions small {font-size:10px;overflow-wrap:anywhere}
+#nagasai-root .nagasai-msg-bubble {font-size:var(--ns-size,13px)!important}
+#nagasai-root :is(.ns-options,.ns-guide,.ns-sync,.ns-drawer) {font-size:12px;line-height:1.5;color:var(--ns-text-primary)}
+.ns-options details,.ns-guide {border-bottom:1px solid var(--ns-border-medium);padding:9px 0}
+#nagasai-root summary {font-weight:600;cursor:pointer}
+#nagasai-root :is(.ns-options,.ns-guide,.ns-drawer) :is(p,label) {display:block;margin:8px 0;overflow-wrap:anywhere}
+#nagasai-root :is(.ns-options,.ns-drawer) :is(input:not([type=checkbox]),select,textarea) {
+  border-radius:7px;border:1px solid var(--ns-border-medium);font:inherit;color:inherit;background:var(--ns-raised);padding:6px;
+  min-width:0;max-width:100%;margin:4px 0;
+}
+#nagasai-root :is(.ns-options,.ns-drawer) :is(textarea,input:not([type=checkbox])){width:100%}
+.ns-options textarea {resize:vertical}
+#nagasai-root .ns-keys small {font-size:11px;color:var(--ns-text-secondary);line-height:1.5;font-weight:400}
+#nagasai-root .nagasai-settings-wrap {
+  text-align:left!important; padding:0 12px 10px!important; gap:0!important; flex:none!important;
+}
+#nagasai-root .nagasai-settings-wrap :is(details,summary,label,input,textarea,select,button,p,legend) {text-align:left!important}
+#nagasai-root .nagasai-settings-wrap :is(.ns-options details,.ns-guide) {padding:7px 0}
+#nagasai-root .nagasai-settings-wrap :is(p,label) {margin:5px 0}
+#nagasai-root .ns-keys summary small {margin-left:6px}
+#nagasai-root .ns-keys .nagasai-keys-form {gap:4px!important}
+#nagasai-root .ns-key-actions {
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;
+  background:var(--ns-bg-panel);padding:5px 0;border-bottom:1px solid var(--ns-border-light);
+}
+#nagasai-root #nagasai-save-keys-btn {
+  flex:none;cursor:pointer;font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;
+  padding:6px 12px;background:var(--ns-text-solid);color:var(--ns-bg-panel);border:0;border-radius:6px;
+}
+#nagasai-save-keys-btn:disabled {opacity:.55}
+#nagasai-root .ns-keys .nagasai-keys-form>strong,.ns-storage legend {
+  font-size:11px;font-weight:600;color:var(--ns-text-primary);margin-top:4px;padding:0;
+}
+#nagasai-root .ns-keys .ns-provider-key {
+  display:grid!important;grid-template-columns:72px minmax(0,1fr) max-content;
+  align-items:center;gap:6px!important;
+}
+#nagasai-root .ns-keys .nagasai-key-group label {margin:0;font-size:11.5px!important;font-weight:500!important}
+#nagasai-root .ns-keys .nagasai-key-group input {padding:5px 8px!important;border-radius:6px!important;min-width:0;box-sizing:border-box}
+#nagasai-root .ns-provider-key a {font-size:11px;color:var(--ns-text-secondary);white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+#nagasai-root .ns-provider-key a:hover {color:var(--ns-text-solid)}
+.ns-keys .ns-custom {padding:5px 0}
+.ns-custom .nagasai-key-group {margin-top:5px}
+#nagasai-root .ns-keys .ns-storage {border:0;border-top:1px solid var(--ns-border-medium);padding:0;margin:3px 0;min-width:0}
+#nagasai-root .ns-keys .ns-storage legend {padding-right:8px}
+#nagasai-root .ns-keys .ns-storage label {display:inline-flex;align-items:center;gap:4px;margin:4px 9px 0 0;font-size:11.5px}
+#nagasai-root .ns-keys .ns-storage input {accent-color:var(--ns-text-primary);margin:0}
+#nagasai-root .ns-keys [data-sync-warning]:not([hidden]) {display:block}
+#nagasai-root .ns-options .ns-opacity input {display:block;accent-color:var(--ns-text-primary);padding:0}
+#nagasai-root .ns-selection {pointer-events:auto;position:fixed;z-index:2147483647;max-width:98vw;flex-wrap:wrap;background:var(--ns-bg-panel);box-shadow:var(--ns-shadow-panel);border-radius:9px;padding:5px}
+#nagasai-root .ns-crop {pointer-events:auto;position:fixed;inset:0;margin:auto;max-width:96vw;max-height:96vh;border:1px solid var(--ns-border-medium);background:var(--ns-bg-panel);color:var(--ns-text-primary);padding:10px;border-radius:10px}
+.ns-crop::backdrop {background:#0009}
+.ns-crop p {margin:0 0 8px}
+.ns-crop div {position:relative;cursor:crosshair;touch-action:none;user-select:none;width:fit-content}
+.ns-crop img {max-width:88vw;max-height:75vh;display:block}
+.ns-crop i {position:absolute;outline:2px solid white;background:#ffffff42;box-shadow:0 0 0 3px black;pointer-events:none}
+#nagasai-root #nagasai-panel.ns-expanded {inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;resize:none!important;border-radius:0!important}
+#nagasai-root #nagasai-panel {min-width:min(300px,calc(100vw - 16px))!important;min-height:min(320px,93vh)!important}
+#nagasai-root .nagasai-header-right {gap:1px!important}
+#nagasai-root #nagasai-header {padding:8px 10px!important;flex-wrap:wrap}
+#nagasai-file-label {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:225px;font-size:11px;padding:4px}
+#nagasai-root .nagasai-screenshot-preview-wrap.ns-show {max-width:95%;height:auto!important;width:fit-content!important}
+#nagasai-root #nagasai-screenshot-preview {max-height:72px!important;object-fit:contain}
+#nagasai-root #nagasai-settings-screen {overflow-y:auto!important}
+@media(max-height:490px){#nagasai-root #nagasai-panel:not(.ns-expanded){bottom:6px!important;max-height:95vh!important}}
+@media(max-width:380px){#nagasai-root .nagasai-title{font-size:11px!important}#nagasai-root .nagasai-icon-btn{width:23px!important;height:25px!important}}

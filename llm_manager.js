@@ -1,3 +1,12 @@
+function httpError(res,message) {
+    const err = new Error('HTTP ' + res.status + ': ' + message);
+    const retry = res.headers.get('retry-after');
+    const reset = res.headers.get('x-ratelimit-reset-requests') || res.headers.get('x-ratelimit-reset');
+    if(retry) err.reset = /^\d+$/.test(retry) ? new Date(Date.now()+Number(retry)*1000).toISOString() : retry;
+    else if(reset) err.reset=reset;
+    return err;
+}
+
 // ─── Key Fallback Wrapper ──────────────────────────────────────
 async function withKeyFallback(providerName, keysStr, fn) {
     if (!keysStr) throw new Error(`${providerName} API Key is missing. Please add it in Settings.`);
@@ -10,11 +19,10 @@ async function withKeyFallback(providerName, keysStr, fn) {
             return await fn(keys[i]);
         } catch (err) {
             lastError = err;
-            if (err.name === 'AbortError' || err.message?.includes('user aborted')) {
+            if (err.name === 'AbortError' || err.name === 'TimeoutError' || err.message?.includes('user aborted')) {
                 throw err;
             }
             if (i < keys.length - 1) {
-                console.log(`${providerName} Key ${i + 1} failed, falling back to next key...`, err);
                 continue;
             }
         }
@@ -32,9 +40,7 @@ export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk
         return m;
     });
 
-    if (provider === 'pollinations') {
-        return callPollinations(model, trimmed, onChunk, signal);
-    } else if (provider === 'google') {
+    if (provider === 'google') {
         return withKeyFallback('Google Gemini', apiKeys.google, key => callGemini(model, trimmed, key, onChunk, signal));
     } else if (provider === 'groq') {
         return withKeyFallback('Groq', apiKeys.groq, key => callOpenAIFormat(model, trimmed, key, 'https://api.groq.com/openai/v1/chat/completions', onChunk, signal));
@@ -49,75 +55,11 @@ export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk
     } else if (provider === 'custom') {
         if (!apiKeys.customUrl) throw new Error('Custom API URL is missing. Please add it in Settings.');
         const m = apiKeys.customModel || model || 'default';
-        const customKeys = apiKeys.customKey || ' '; 
+        const customKeys = apiKeys.customKey?.trim();
+        if (!customKeys) return callOpenAIFormat(m, trimmed, '', apiKeys.customUrl, onChunk, signal);
         return withKeyFallback('Custom', customKeys, key => callOpenAIFormat(m, trimmed, key.trim(), apiKeys.customUrl, onChunk, signal));
     }
     throw new Error(`Unsupported provider: ${provider}`);
-}
-
-// ─── Pollinations (Free) ──────────────────────────────────────────────────
-async function callPollinations(model, messages, onChunk, signal = null) {
-    let lastError = null;
-    for (let attempt = 0; attempt < 1; attempt++) {
-        try {
-            const useStream = typeof onChunk === 'function';
-            // Use AbortController for timeouts to avoid hanging indefinitely if rate limited
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000); 
-
-            const combinedSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-
-            // Format messages: convert image fields to OpenAI vision content arrays
-            const formattedMessages = messages.map(m => {
-                if (m.image) {
-                    return {
-                        role: m.role,
-                        content: [
-                            { type: 'image_url', image_url: { url: m.image } },
-                            { type: 'text', text: m.content || 'Please answer the question shown in this screenshot.' }
-                        ]
-                    };
-                }
-                return { role: m.role, content: m.content };
-            });
-
-            const res = await fetch('https://text.pollinations.ai/openai', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                body: JSON.stringify({ model, messages: formattedMessages, stream: useStream }),
-                signal: combinedSignal
-            });
-
-            clearTimeout(timeoutId);
-
-            if (useStream) {
-                return await readStream(res, onChunk);
-            }
-            const content = await handleOpenAIResponse(res);
-            return stripAds(content);
-        } catch (err) {
-            if (signal && signal.aborted) {
-                throw new Error('The user aborted a request');
-            }
-            if (err.name === 'AbortError') {
-                lastError = new Error('Free AI request timed out. The server is likely overloaded. Try again or add a free key.');
-            } else {
-                lastError = err;
-            }
-            await new Promise(r => setTimeout(r, 1500));
-        }
-    }
-    throw lastError || new Error('Empty response from Free AI.');
-}
-
-function stripAds(text) {
-    if (!text) return text;
-    return text
-        .replace(/\n*---+\n*(Support|Powered by) Pollinations[\s\S]*/i, '')
-        .replace(/\n*---+\n*🌸[\s\S]*/i, '')
-        .replace(/\n*(Powered by|Support) Pollinations(\.AI)?[\s\S]*/i, '')
-        .replace(/\n*Pollinations\.AI[\s\S]*/i, '')
-        .trim();
 }
 
 // ─── Google Gemini API ──────────────────────────────────────────────────
@@ -171,44 +113,22 @@ async function callGemini(model, messages, apiKey, onChunk, signal = null) {
         requestBody.systemInstruction = { parts: systemParts };
     }
 
-    let res;
-    let lastError = null;
-    
-    for (let i = 0; i < 3; i++) {
-        try {
-            res = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': cleanKey
-                },
-                body: JSON.stringify(requestBody),
-                ...(signal ? { signal } : {})
-            });
-
-            if (res.ok) break;
-
-            let errMsg = `Gemini API Error (HTTP ${res.status})`;
-            try { const errorData = await res.json(); errMsg = errorData.error?.message || errMsg; } catch (_) { }
-            lastError = new Error(errMsg);
-
-            if (res.status === 429 || res.status === 503) {
-                await new Promise(r => setTimeout(r, 2000 * (i + 1))); 
-            } else {
-                throw lastError; 
-            }
-        } catch (err) {
-            if (signal && signal.aborted) throw new Error('The user aborted a request');
-            throw err;
-        }
+    // Let the key wrapper try the next configured key immediately on quota errors.
+    const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
+        body: JSON.stringify(requestBody),
+        signal
+    });
+    if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw httpError(res, data?.error?.message || 'Gemini request failed');
     }
-
-    if (!res?.ok) throw lastError;
 
     if (useStream) return await readGeminiStream(res, onChunk);
 
     const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const text = data.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('');
     if (!text) throw new Error('Empty response from Gemini API.');
     return text;
 }
@@ -293,7 +213,7 @@ async function callAnthropic(model, messages, apiKey, onChunk, signal = null) {
     if (!res.ok) {
         let errMsg = `Anthropic API Error (HTTP ${res.status})`;
         try { const e = await res.json(); errMsg = e.error?.message || errMsg; } catch (_) {}
-        throw new Error(errMsg);
+        throw httpError(res,errMsg);
     }
 
     if (useStream) return await readAnthropicStream(res, onChunk);
@@ -323,15 +243,14 @@ async function readStream(res, onChunk) {
 
     while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
+        if (done && !buffer) break;
+        buffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop(); // keep incomplete line in buffer
 
         for (const line of lines) {
-            if (!line.startsWith('data: ')) continue;
-            const data = line.slice(6).trim();
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
             if (data === '[DONE]') continue;
             try {
                 const json = JSON.parse(data);
@@ -354,18 +273,17 @@ async function readGeminiStream(res, onChunk) {
 
     while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
+        if (done && !buffer) break;
+        buffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop();
 
         for (const line of lines) {
-            if (!line.startsWith('data: ')) continue;
-            const data = line.slice(6).trim();
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
             try {
                 const json = JSON.parse(data);
-                const chunk = json.candidates?.[0]?.content?.parts?.[0]?.text;
+                const chunk = json.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('');
                 if (chunk) {
                     fullText += chunk;
                     onChunk(chunk, fullText);
@@ -384,15 +302,14 @@ async function readAnthropicStream(res, onChunk) {
 
     while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
+        if (done && !buffer) break;
+        buffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop();
 
         for (const line of lines) {
-            if (!line.startsWith('data: ')) continue;
-            const data = line.slice(6).trim();
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
             try {
                 const json = JSON.parse(data);
                 if (json.type === 'content_block_delta') {
@@ -415,7 +332,7 @@ async function handleOpenAIResponse(res) {
     if (!contentType.includes('application/json')) {
         if (res.status === 401) throw new Error('Invalid API key. Please check Settings.');
         if (res.status === 403) throw new Error('Access denied. Your key may not have permission for this model.');
-        if (res.status === 429) throw new Error('Rate limited. Please wait and try again.');
+        if (res.status === 429) throw httpError(res,'Rate limited. Please wait and try again.');
         if (res.status === 503) throw new Error('AI service temporarily unavailable. Try again shortly.');
         throw new Error(`API error (HTTP ${res.status}). Check your key in Settings.`);
     }
@@ -423,7 +340,7 @@ async function handleOpenAIResponse(res) {
     if (!res.ok) {
         let errMsg = `AI API Error (HTTP ${res.status})`;
         try { const e = await res.json(); errMsg = e.error?.message || errMsg; } catch (_) {}
-        throw new Error(errMsg);
+        throw httpError(res, errMsg);
     }
 
     const data = await res.json();

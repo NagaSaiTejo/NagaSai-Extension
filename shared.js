@@ -2,23 +2,14 @@
 
 window.NagaSaiShared = {
   PROVIDERS: {
-    pollinations: {
-      label: 'Free AI (No Key)',
-      badge: 'Free',
-      models: [
-        ['openai', 'GPT-4o (Free)'],
-        ['mistral', 'Mistral (Free)'],
-        ['llama', 'Llama 3 (Free)'],
-        ['qwen', 'Qwen Coder (Free)']
-      ]
-    },
     google: {
       label: 'Google Gemini',
       badge: 'API Key',
       requiresKey: true,
       models: [
         ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
-        ['gemini-3.6-flash', 'Gemini 3.6 Flash'],
+        ['gemini-helium', 'Gemini Helium'],
+        ['gemini-3.6-flash', 'Gemini 3.6 Flash (manual only)'],
         ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
         ['gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite'],
         ['gemini-flash-lite-latest', 'Gemini Flash-Lite Latest']
@@ -63,14 +54,11 @@ window.NagaSaiShared = {
       badge: 'API Key',
       requiresKey: true,
       models: [
-        ['liquid/lfm-2.5-2.6b:free', 'Liquid LFM 2.5'],
-        ['cohere/north-mini-code:free', 'Cohere North Mini Code'],
-        ['nvidia/nemotron-3-super-120b-a12b:free', 'Nemotron 3 Super 120B'],
-        ['openrouter/auto', 'Auto Router'],
-        ['openrouter/free', 'Auto Free Router'],
+        ['openrouter/free', 'Free Router (vision availability varies)'],
+        ['openrouter/auto', 'Auto Router (may charge)'],
         ['deepseek/deepseek-v4-flash-0731', 'DeepSeek V4 Flash'],
         ['nvidia/nemotron-3.5-lightning:free', 'Nemotron 3.5 Lightning'],
-        ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'Nemotron 3 Nano Omni']
+        ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'Nemotron 3 Nano Omni (vision availability varies)']
       ],
       keyUrl: 'https://openrouter.ai/settings/keys'
     },
@@ -96,6 +84,246 @@ window.NagaSaiShared = {
   },
 
   MAX_CONTEXT_MESSAGES: 24,
+  cost(provider,model){
+    if(provider==='openrouter')return model==='auto'||model==='openrouter/free'||model.endsWith(':free')?'Free':'Paid';
+    if(['openai','anthropic'].includes(provider))return 'Paid · billing or credits';
+    if(provider==='groq')return 'Free tier available';
+    if(provider==='google'&&['gemini-3.1-flash-lite','gemini-3.5-flash-lite'].includes(model))return 'Free tier available';
+    if(provider==='smart')return 'May charge';
+    return 'Check plan';
+  },
+  renderChoices(select,provider,models,current,workspace){
+    select.replaceChildren();
+    const groups=new Map();
+    for(const [id,name] of models){
+      const cost=this.cost(provider,id);
+      const label=id==='auto'?name:workspace.label(provider,id,name);
+      const option=new Option(label+(this.textOnly.has(id)?' (text only)':''),id,false,id===current);
+      if(id==='auto'){select.append(option);continue;}
+      if(!groups.has(cost)){
+        const group=document.createElement('optgroup');group.label=cost;
+        groups.set(cost,group);
+      }
+      groups.get(cost).append(option);
+    }
+    for(const category of ['Free','Free tier available','Check plan','Paid','Paid · billing or credits']){
+      if(groups.has(category))select.append(groups.get(category));
+    }
+    select.value=current;
+    select.onchange=()=>{
+      const cost=this.cost(provider,select.value);
+      select.previousElementSibling.textContent='Model · '+cost.split(' · ')[0].replace(' available','');
+      select.title=select.selectedOptions[0]?.textContent+' · '+cost;
+    };
+    select.onchange();
+  },
+
+  streamReply(payload, signal, onChunk) {
+    return new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      if (!payload.model) throw Error('Add a provider key in Settings to get started.');
+      const images = payload.messages.some(m => m.image);
+      if (images && this.textOnly.has(payload.model)) {
+        throw Error('This model is text-only. Select a vision model or turn off Include page context.');
+      }
+      const port = chrome.runtime.connect({ name: 'llm_stream' });
+      let finished = false;
+      const abort = () => finish(signal.reason);
+      const timedOut=()=>finish(Error('No response for 60 seconds.'));
+      let timer = setTimeout(timedOut, 60000);
+      function finish(error, response) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        port.disconnect();
+        if (error) reject(error);
+        else resolve(response);
+      }
+      signal.addEventListener('abort', abort, { once: true });
+      port.onDisconnect.addListener(() => finish(Error('Extension disconnected. Reload the page.')));
+      port.onMessage.addListener(msg => {
+        if (finished) return;
+        if (msg.type === 'CHUNK') { clearTimeout(timer); timer=setTimeout(timedOut,60000); onChunk(msg.accumulated); }
+        if (msg.type === 'ERROR') finish(Error(msg.error));
+        if (msg.type === 'DONE') {
+          if (msg.response?.trim()) finish(null, msg.response);
+          else finish(Error('The selected model returned no answer.'));
+        }
+      });
+      try { port.postMessage({ type: 'START_GENERATION', payload }); }
+      catch (error) { finish(error); }
+    });
+  },
+
+  unreliableVision: new Set(['openrouter/free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']),
+  manualOnly: new Set(['gemini-3.6-flash','google/gemma-4-31b-it:free']),
+  requestError(error){
+    const message=error.message||'Unknown error';
+    if(/HTTP 402|insufficient[_ ]quota|billing[_ ]hard[_ ]limit|credit balance|insufficient credits|current quota.*billing/i.test(message))return 'Check your provider’s API billing and remaining credits, or choose a free-tier model.';
+    if(/HTTP 429/.test(message))return 'Rate limit reached. Try again later or choose another model.';
+    if(/HTTP 503/.test(message))return 'This service is temporarily unavailable. Try another model or retry later.';
+    if(/HTTP 40[13]/.test(message))return 'Access denied. Check the provider key and model access in Settings.';
+    if(/failed to fetch/i.test(message))return 'Could not reach the provider. Check your connection and retry.';
+    return message;
+  },
+  textOnly: new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'o3-mini',
+    'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-super-120b-a12b',
+    'deepseek/deepseek-v4-flash-0731', 'nvidia/nemotron-3.5-lightning:free']),
+
+  bindTheme(root, sidePanel = false) {
+    const button = root.querySelector('#nagasai-theme-btn');
+    const system = window.matchMedia('(prefers-color-scheme: light)');
+    let current;
+    system.addEventListener('change',()=>{if(current==='system')apply(current);});
+    function apply(theme) {
+      current=theme;
+      const light = theme === 'system' ? system.matches : theme === 'light';
+      root.classList.toggle('ns-light-theme', light);
+      root.classList.toggle('ns-dark-theme', !light);
+      button.title = light ? 'Switch to dark theme' : 'Switch to light theme';
+      button.querySelector('svg').innerHTML=light
+        ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+        : '<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>';
+      if (sidePanel) {
+        const background = light ? '#fff' : '#000';
+        document.documentElement.style.background = background;
+        document.body.style.background = background;
+      }
+    }
+    let initial = 'dark';
+    try { initial = localStorage.getItem('_xt') || initial; } catch {}
+    apply(initial);
+    let changed = false;
+    chrome.storage.local.get('nsTheme', data => {
+      if (!chrome.runtime.lastError && !changed && data.nsTheme) apply(data.nsTheme);
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes.nsTheme) return;
+      changed = true;
+      apply(changes.nsTheme.newValue);
+    });
+    button.addEventListener('click', () => {
+      changed = true;
+      const nsTheme = root.classList.contains('ns-light-theme') ? 'dark' : 'light';
+      apply(nsTheme);
+      chrome.storage.local.set({ nsTheme });
+    });
+  },
+
+  bindContext(panel) {
+    const toggle = panel.querySelector('#ns-context');
+    toggle.disabled = true;
+    chrome.storage.local.get({ includePageContext: true }, data => {
+      toggle.checked = !chrome.runtime.lastError && data?.includePageContext === true;
+      toggle.disabled = false;
+    });
+    toggle.addEventListener('change', () => {
+      chrome.storage.local.set({ includePageContext: toggle.checked });
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.includePageContext) {
+        toggle.checked = changes.includePageContext.newValue === true;
+      }
+    });
+  },
+
+  async addPageContext(panel, message, extract, model) {
+    const toggle = panel.querySelector('#ns-context');
+    if (toggle.disabled || !toggle.checked) return '';
+    const visuals = !message.image && !message.attachmentName && this.needsImages(message.content);
+    const page = await extract(visuals);
+    if(page.blocked)return "Page context was blocked.\n\n";
+    const url = (page.url || '').split(/[?#]/)[0];
+    message.content = [
+      '=== PAGE CONTENT ===', page.title || '', url,
+      page.content || '[No readable page content]', '=== END PAGE ===',
+      'User request: ' + message.content
+    ].join('\n');
+    if (visuals && page.image) {
+      if(this.textOnly.has(model))throw Error('This page includes images. Choose a vision model or turn off page context to ask about text alone.');
+      message.image = page.image;
+    }
+    return (visuals && page.missing) || page.truncated || !page.content
+      ? 'Some page content was unavailable. Attach a screenshot for missing questions.\n\n' : '';
+  },
+
+  needsImages(text) {
+    return /show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|on screen|which one|explain this|summari[sz]/i.test(text);
+  },
+
+  candidates: {
+    openrouter: [['google/gemma-4-31b-it:free', 'Gemma 4 31B (free)']],
+    nvidia: [['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'Nemotron 3 Nano Omni']]
+  },
+
+  restoreChecks(panel, checks = {}) {
+    for (const [provider, entries] of Object.entries(this.candidates)) {
+      const catalog = this.PROVIDERS[provider];
+      catalog.models = catalog.models.filter(m => !entries.includes(m));
+      for (const entry of entries) {
+        if (checks[entry[0]] > Date.now() - 86400000) catalog.models.push(entry);
+      }
+    }
+    delete panel.querySelector('#ns-checks').dataset.provider;
+  },
+
+  modelChecks(panel, provider, refresh) {
+    const row = panel.querySelector('#ns-checks');
+    if (row.dataset.provider === provider) return;
+    row.dataset.provider = provider;
+    row.replaceChildren();
+    const models = this.PROVIDERS[provider]?.models || [];
+    const pending = (this.candidates[provider] || []).filter(([id]) => !models.some(([m]) => m === id));
+    row.hidden = !pending.length;
+    for (const entry of pending) {
+      const [model, label] = entry;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Test ' + label;
+      button.title = 'Uses API quota for one synthetic image and text check. Account charges may apply.';
+      button.onclick = async () => {
+        button.disabled = true;
+        button.textContent = 'Testing ' + label + '…';
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 360;
+          canvas.height = 120;
+          const ctx = canvas.getContext('2d');
+          const colors = ['red', 'blue', 'green', 'yellow'];
+          const expected = Array.from({ length: 3 }, (_, i) => {
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            ctx.fillStyle = color;
+            ctx.fillRect(i * 120, 0, 118, 120);
+            return color;
+          });
+          const result = await chrome.runtime.sendMessage({ type: '_r6', payload: { testStream: true,
+            provider, model, messages: [{ role: 'user', image: canvas.toDataURL(),
+              content: 'Name the three squares from left to right. Reply with just three space-separated words from red blue green yellow. Repeats allowed.' }]
+          } });
+          if (!row.contains(button)) return;
+          if (!result?.success || result.response.trim().toLowerCase() !== expected.join(' ')) {
+            throw new Error(result?.error || 'Image check failed');
+          }
+          models.push(entry);
+          delete row.dataset.provider;
+          refresh();
+          const select = panel.querySelector('#nagasai-model-select');
+          select.value = model;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          if (chrome.storage?.local) {
+            const { visionChecks = {} } = await chrome.storage.local.get('visionChecks');
+            await chrome.storage.local.set({ visionChecks: { ...visionChecks, [model]: Date.now() } });
+          }
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = 'Retry ' + label;
+          button.title = error.message;
+        }
+      };
+      row.append(button);
+    }
+  },
 
   formatMessage: function (text) {
     if (!text || typeof text !== 'string') return '';
@@ -123,6 +351,14 @@ window.NagaSaiShared = {
     return `<div style="white-space: pre-wrap; word-wrap: break-word; line-height: 1.5;">${html}</div>`;
   },
 
+  keyRow(id,label) {
+    return `<div class="nagasai-key-group ns-provider-key">
+      <label for="nagasai-key-${id}">${label}</label>
+      <input type="password" autocomplete="off" id="nagasai-key-${id}" placeholder="Paste key" />
+      <a href="${this.PROVIDERS[id].keyUrl}" target="_blank" rel="noopener noreferrer" aria-label="Get ${label} API key">Get key ↗</a>
+    </div>`;
+  },
+
   buildPanelHTML: function (isSidePanel) {
     return `
     <div id="nagasai-panel" data-ns="panel" style="display: none;">
@@ -133,7 +369,7 @@ window.NagaSaiShared = {
           <span class="nagasai-ai-badge">AI</span>
         </div>
         <div class="nagasai-header-right">
-          <button id="nagasai-privacy-btn" class="nagasai-icon-btn" title="Privacy Mode — hide from screen share (click S to restore)" style="color: rgba(100,200,100,0.8);">
+          <button id="nagasai-privacy-btn" class="nagasai-icon-btn" title="Privacy Mode — hide from screen share (click S to restore)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </button>
           <button id="nagasai-theme-btn" class="nagasai-icon-btn" title="Toggle Theme">
@@ -141,14 +377,14 @@ window.NagaSaiShared = {
           </button>
           ${isSidePanel ? `
           <button id="nagasai-floating-btn" class="nagasai-icon-btn" title="Switch to Floating panel">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="10" y="10" width="11" height="11" rx="2" fill="var(--ns-bg-panel)"/></svg>
           </button>
           ` : `
           <button id="nagasai-sidepanel-btn" class="nagasai-icon-btn" title="Open in Side Panel">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
           </button>
           `}
-          <button id="nagasai-clear" class="nagasai-icon-btn" title="Clear chat">
+          <button id="nagasai-clear" class="nagasai-icon-btn" title="Delete this chat">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
           </button>
           <button id="nagasai-export-btn" class="nagasai-icon-btn" title="Export Chat">
@@ -169,11 +405,11 @@ window.NagaSaiShared = {
       <div id="nagasai-chat-screen">
         <div class="nagasai-model-bar">
           <div class="nagasai-select-wrap">
-            <label>Provider</label>
+            <label for="nagasai-provider-select">Provider</label>
             <select id="nagasai-provider-select" class="nagasai-select"></select>
           </div>
           <div class="nagasai-select-wrap">
-            <label>Model</label>
+            <label for="nagasai-model-select">Model</label>
             <select id="nagasai-model-select" class="nagasai-select"></select>
           </div>
         </div>
@@ -184,14 +420,14 @@ window.NagaSaiShared = {
             <button id="nagasai-remove-screenshot-btn" class="nagasai-remove-screenshot-btn">✕</button>
           </div>
           <div class="nagasai-input-controls">
-            <input type="file" id="nagasai-file-upload" accept="image/*,.pdf,.docx,.txt,.csv,.md" style="display: none;" />
+            <input type="file" multiple id="nagasai-file-upload" accept="image/*,.pdf,.docx,.txt,.csv,.md,.xlsx,.pptx,.json,.log" style="display: none;" />
             <button id="nagasai-upload-btn" class="nagasai-screenshot-btn" title="Upload File or Image">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
             </button>
             <button id="nagasai-screenshot-btn" class="nagasai-screenshot-btn" title="Attach Screenshot">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
             </button>
-            <textarea id="nagasai-input" class="nagasai-input" placeholder="Ask, Learn, Understand…" rows="1"></textarea>
+            <textarea id="nagasai-input" class="nagasai-input" placeholder="Ask a question…" rows="1"></textarea>
             <button id="nagasai-mic-btn" class="nagasai-mic-btn" title="Voice input — click to start, click again to stop">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             </button>
@@ -199,78 +435,53 @@ window.NagaSaiShared = {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
             </button>
           </div>
+          <label class="ns-context" title="Include page text and relevant images with your message">
+            <input type="checkbox" role="switch" id="ns-context" checked />
+            Include page context
+          </label>
         </div>
       </div>
 
       <div id="nagasai-settings-screen">
         <div class="nagasai-settings-wrap">
-          <h3 class="nagasai-settings-section">Appearance</h3>
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; background: rgba(0,0,0,0.1); padding: 8px; border-radius: 6px;">
-            <label style="margin-bottom: 0; font-size: 11px; color: #a0a0a0; white-space: nowrap;">App Opacity</label>
-            <input type="range" id="nagasai-pref-opacity" min="0.2" max="1" step="0.05" value="1" style="flex: 1; margin-left: 10px; cursor: pointer;" />
-          </div>
-          <h3 class="nagasai-settings-section">API Keys</h3>
-          <p style="font-size:10.5px;color:rgba(200,200,200,0.6);margin-bottom:5px;line-height:1.4;">Add your own free API keys to unlock models. Keys stored safely in Chrome Sync.</p>
-          <div class="nagasai-keys-form">
-            <div class="nagasai-key-group">
-              <label>Google Gemini API Key <a href="${this.PROVIDERS.google.keyUrl}" target="_blank">(Get free key)</a></label>
-              <input type="password" id="nagasai-key-google" placeholder="AIzaSy..." value="" />
+          <details class="ns-guide ns-keys">
+            <summary>API keys <small data-key-status></small></summary>
+            <div class="nagasai-keys-form">
+              <div class="ns-key-actions">
+                <button type="button" id="nagasai-save-keys-btn">Save keys</button>
+                <span id="nagasai-keys-msg" role="status" style="display:none"></span>
+              </div>
+              <strong>Free tier</strong>
+              ${this.keyRow("google","Gemini")}
+              ${this.keyRow("groq","Groq")}
+              <strong>Free and paid</strong>
+              ${this.keyRow("openrouter","OpenRouter")}
+              <strong>Paid · API credits or billing</strong>
+              ${this.keyRow("openai","OpenAI")}
+              ${this.keyRow("anthropic","Claude")}
+              <strong>Check plan</strong>
+              ${this.keyRow("nvidia","NVIDIA")}
+              <div id="ns-checks" hidden></div>
+              <details class="ns-custom"><summary>Custom or local server</summary>
+                <div class="nagasai-key-group"><label for="nagasai-key-customurl">Server URL</label>
+                  <input type="text" id="nagasai-key-customurl" placeholder="http://localhost:1234/v1/chat/completions" /></div>
+                <div class="nagasai-key-group"><label for="nagasai-key-custom">API key (optional)</label>
+                  <input type="password" autocomplete="off" id="nagasai-key-custom" placeholder="Paste key" /></div>
+                <div class="nagasai-key-group"><label for="nagasai-key-custommodel">Model name (optional)</label>
+                  <input type="text" id="nagasai-key-custommodel" placeholder="Model ID" /></div>
+              </details>
+              <fieldset class="ns-storage"><legend>Where to save keys</legend>
+                <label><input type="radio" id="ns-device" name="ns-location" checked> This device only</label>
+                <label><input type="radio" id="ns-sync" name="ns-location"> Chrome Sync</label>
+                <small data-sync-warning hidden>Saving here removes the synced copy.</small>
+              </fieldset>
+              <div class="nagasai-key-group ns-quick">
+                <label for="nagasai-key-smart">Quick setup · detect provider</label>
+                <input type="password" autocomplete="off" id="nagasai-key-smart" placeholder="Paste one API key" />
+              </div>
             </div>
-            <div class="nagasai-key-group">
-              <label>Groq API Key <a href="${this.PROVIDERS.groq.keyUrl}" target="_blank">(Get free key)</a></label>
-              <input type="password" id="nagasai-key-groq" placeholder="gsk_..." value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>OpenAI Key <a href="${this.PROVIDERS.openai.keyUrl}" target="_blank">(Get key)</a></label>
-              <input type="password" id="nagasai-key-openai" placeholder="sk-..." value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>Anthropic Claude Key <a href="${this.PROVIDERS.anthropic.keyUrl}" target="_blank">(Get key)</a></label>
-              <input type="password" id="nagasai-key-anthropic" placeholder="sk-ant-..." value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>OpenRouter Key <a href="${this.PROVIDERS.openrouter.keyUrl}" target="_blank">(Get free models)</a></label>
-              <input type="password" id="nagasai-key-openrouter" placeholder="sk-or-v1-..." value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>NVIDIA NIM API Key <a href="${this.PROVIDERS.nvidia.keyUrl}" target="_blank">(Get key)</a></label>
-              <input type="password" id="nagasai-key-nvidia" placeholder="nvapi-..." value="" />
-            </div>
-            <hr style="border:0;height:1px;background:rgba(255,255,255,0.1);margin:12px 0;">
-            <div class="nagasai-key-group">
-              <label>Custom / Local API URL (e.g. LMStudio)</label>
-              <input type="text" id="nagasai-key-customurl" placeholder="http://localhost:1234/v1/chat/completions" value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>Custom API Key (optional)</label>
-              <input type="password" id="nagasai-key-custom" placeholder="sk-... (leave blank for local)" value="" />
-            </div>
-            <div class="nagasai-key-group">
-              <label>Custom Model Name (optional)</label>
-              <input type="text" id="nagasai-key-custommodel" placeholder="mistral, llama3, etc." value="" />
-            </div>
-            <hr style="border:0;height:1px;background:rgba(255,255,255,0.1);margin:12px 0;">
-            <p style="font-size: 10.5px; color: rgba(168, 210, 193, 0.7); margin-bottom: 5px; line-height: 1.4;">
-              <strong>Smart Auto-Detect:</strong> Paste any API key below. We automatically detect and unlock providers!
-            </p>
-            <div class="nagasai-key-group">
-              <label>Paste API Key</label>
-              <input type="password" id="nagasai-key-smart" placeholder="sk-ant-..., sk-..., gsk_..., etc." value="" />
-            </div>
-            <button id="nagasai-save-keys-btn" class="nagasai-google-btn" style="margin-top:5px;padding:7px;">Save &amp; Unlock Provider</button>
-            <p id="nagasai-keys-msg" style="font-size:10.5px;color:#1dba8a;display:none;text-align:center;margin-top:2px;"></p>
-          </div>
-          <h3 class="nagasai-settings-section">About & Privacy</h3>
-          <div class="nagasai-about-card">
-            <p>🔒 <strong>Privacy First</strong> — Page content is only sent when asking a question. We do not store or track your chats on external servers.</p>
-            <p>🤖 <strong>Multi-model</strong> — Gemini, GPT, Groq &amp; more. Add multiple comma-separated keys to enable automatic fallback on rate limits.</p>
-            <p>🖱️ <strong>Drag icon</strong> — Drag the floating 'S' anywhere.</p>
-            <p>📋 <strong>Screenshot</strong> — Ask questions about what's on your screen.</p>
-          </div>
-          <p style="text-align: center; font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 15px;">
-            By using NagaSai AI, you agree that your API keys are stored locally on your device using Chrome storage. 
-            We do not log your conversations.
-          </p>
+          </details>
+          ${isSidePanel ? "" : `<label class="ns-opacity">Panel opacity <input type="range" id="nagasai-pref-opacity" min="0.2" max="1" step="0.05" value="1" /></label>`}
         </div>
       </div>
     </div>`;

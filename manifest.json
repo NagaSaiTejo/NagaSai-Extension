@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NagaSai AI",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Your AI-powered reading assistant. Ask questions about any webpage using Gemini, GPT, Groq and more.",
   "icons": {
     "16": "icons/icon16.png",
@@ -25,22 +25,24 @@
         "libs/pdf.worker.min.js",
         "libs/mammoth.browser.min.js",
         "shared.js",
+        "page_context.js",
+        "attachments.js",
+        "workspace.js",
         "content.js"
       ],
       "run_at": "document_idle",
-      "all_frames": true
+      "all_frames": false
     }
   ],
   "permissions": [
     "storage",
     "activeTab",
+    "contextMenus",
     "sidePanel",
     "tabs"
   ],
   "host_permissions": [
     "<all_urls>",
-    "https://text.pollinations.ai/*",
-    "https://gen.pollinations.ai/*",
     "https://api.anthropic.com/*",
     "https://openrouter.ai/*"
   ],
@@ -57,7 +59,13 @@
     }
   ],
   "commands": {
-    "_toggle_privacy": {
+    "toggle-chat": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
+      "description": "Open or close NagaSai AI"
+    },
+    "toggle-privacy": {
       "suggested_key": {
         "default": "Alt+Shift+H"
       },

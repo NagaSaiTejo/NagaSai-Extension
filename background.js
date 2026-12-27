@@ -1,3 +1,4 @@
+import { loadKeys, storeKeys, recordUsage } from './services.js';
 // Service Worker — NagaSai AI Extension
 import { callLLM } from './llm_manager.js';
 
@@ -64,18 +65,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (type === T.SIGN_OUT) { sendResponse({ success: true }); return true; }
   if (type === T.GET_AUTH_STATE) { getAuthState(sendResponse); return true; }
   if (type === T.GET_API_KEYS) { getApiKeys(sendResponse); return true; }
-  if (type === T.SAVE_API_KEYS) { saveApiKeys(message.payload, sendResponse); return true; }
+  if (type === T.SAVE_API_KEYS) {
+    keyWrites=keyWrites.then(()=>saveApiKeys(message,sendResponse)).catch(()=>{});
+    return true;
+  }
   if (type === T.LLM_REQUEST) { handleLLMRequest(message.payload, sendResponse); return true; }
   if (type === T.CAPTURE_SCREENSHOT) { handleScreenshot(sender, sendResponse); return true; }
   if (type === T.GET_SIDEPANEL_STATE) { sendResponse({ isOpen: sidePanelOpen }); return true; }
 
   if (type === T.OPEN_SIDEPANEL) {
     // Bug #7 Fix: Capture the window ID of the tab that requested the side panel.
-    if (sender.tab) {
-      sidePanelWindowId = sender.tab.windowId;
-      chrome.sidePanel.open({ tabId: sender.tab.id });
+    if (!sender.tab || !chrome.sidePanel?.open) {
+      sendResponse({ success: false });
+      return false;
     }
-    sendResponse({ success: true });
+    chrome.sidePanel.open({ tabId: sender.tab.id }).then(() => {
+      sidePanelWindowId = sender.tab.windowId;
+      sendResponse({ success: true });
+    }, () => sendResponse({ success: false }));
     return true;
   }
 });
@@ -95,11 +102,9 @@ function maskKey(key) {
   return key.slice(0, 4) + '****' + key.slice(-4);
 }
 
-async function getApiKeys(sendResponse) {
-  try {
-    const data = await chrome.storage.sync.get(K.API_KEYS);
-    const realKeys = data[K.API_KEYS] || {};
-    const maskedKeys = {
+let keyWrites=Promise.resolve();
+function masked(realKeys) {
+    return {
       google: maskKey(realKeys.google),
       groq: maskKey(realKeys.groq),
       openai: maskKey(realKeys.openai),
@@ -110,27 +115,45 @@ async function getApiKeys(sendResponse) {
       customUrl: realKeys.customUrl || '',
       customModel: realKeys.customModel || ''
     };
-    sendResponse({ keys: maskedKeys });
+}
+async function keyState(){
+  const {deviceKeys}=await chrome.storage.local.get('deviceKeys');
+  if(deviceKeys!=null)return {keys:deviceKeys,syncKeys:false};
+  const {_s4}=await chrome.storage.sync.get('_s4');
+  return {keys:_s4??{},syncKeys:_s4!=null};
+}
+async function getApiKeys(sendResponse) {
+  try {
+    const {keys,syncKeys}=await keyState();
+    sendResponse({keys:masked(keys),syncKeys});
   } catch (_) {
-    sendResponse({ keys: {} });
+    sendResponse({ error:'Unable to read saved keys. Reload before saving.' });
   }
 }
 
-async function saveApiKeys(newKeys, sendResponse) {
+async function saveApiKeys({payload:newKeys,syncKeys,baseline}, sendResponse) {
   try {
-    const data = await chrome.storage.sync.get(K.API_KEYS);
-    const existingKeys = data[K.API_KEYS] || {};
+    const {keys:existingKeys,syncKeys:wasSynced}=await keyState();
+    const current=masked(existingKeys);
+    if(typeof syncKeys!=='boolean'||baseline?.syncKeys!==wasSynced||
+       Object.keys(current).some(k=>baseline?.keys?.[k]!==current[k])){
+      sendResponse({success:false,conflict:true});
+      return;
+    }
     
     // Only update keys that do not contain the mask '****'
     const finalKeys = { ...existingKeys };
     for (const [k, v] of Object.entries(newKeys)) {
-      if (v && v.includes('****')) {
+      if (!Object.hasOwn(current,k) || typeof v!=='string' || v===current[k] || v.includes('****')) {
         continue; // retain existing key
       }
       finalKeys[k] = v;
     }
 
-    await chrome.storage.sync.set({ [K.API_KEYS]: finalKeys });
+    if (['google', 'openrouter', 'nvidia'].some(p => existingKeys[p] !== finalKeys[p])) {
+      await chrome.storage.local.remove('visionChecks');
+    }
+    await storeKeys(finalKeys, !!syncKeys);
     sendResponse({ success: true });
   } catch (err) {
     sendResponse({ success: false, error: err.message });
@@ -143,9 +166,10 @@ let activeControllers = new Map(); // Port -> AbortController
 async function handleLLMRequest(payload, sendResponse) {
   try {
     const { provider, model, messages } = payload;
-    const data = await chrome.storage.sync.get(K.API_KEYS);
-    const apiKeys = data[K.API_KEYS] || {};
-    const response = await callLLM({ provider, model, messages, apiKeys });
+    const apiKeys = await loadKeys();
+    const response = await callLLM({ provider, model, messages, apiKeys,
+      ...(payload.testStream ? { onChunk: () => {}, signal: AbortSignal.timeout(60000) } : {})
+    });
     sendResponse({ success: true, response });
   } catch (err) {
     sendResponse({ success: false, error: err.message });
@@ -172,8 +196,7 @@ chrome.runtime.onConnect.addListener((port) => {
       activeControllers.set(port, controller);
 
       try {
-        const data = await chrome.storage.sync.get(K.API_KEYS);
-        const apiKeys = data[K.API_KEYS] || {};
+        const apiKeys = await loadKeys();
 
         const response = await callLLM({
           provider,
@@ -186,8 +209,12 @@ chrome.runtime.onConnect.addListener((port) => {
           }
         });
 
-        port.postMessage({ type: 'DONE', response });
+        if (!response?.trim()) throw Error('Empty model response.');
+        recordUsage(provider,model,messages,response);
+        if (!controller.signal.aborted) port.postMessage({ type: 'DONE', response });
       } catch (err) {
+        if (controller.signal.aborted) return;
+        recordUsage(provider,model,messages,null,err);
         if (err.name === 'AbortError' || err.message?.includes('user aborted')) {
           port.postMessage({ type: 'ERROR', error: 'Generation stopped by user.' });
         } else {
@@ -234,8 +261,24 @@ function handleScreenshot(sender, sendResponse) {
 let privacyModeActive = false;
 let privacyModeSidePanelTabId = null;
 
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== '_toggle_privacy') return;
+chrome.commands.onCommand.addListener(async (command, activeTab) => {
+  if (command === 'toggle-chat') {
+    const tab = activeTab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (tab?.id == null || privacyModeActive) return;
+    // A panel can outlive the service worker. Address it by window even after restart.
+    if (!sidePanelOpen && (await chrome.storage.local.get('_c2'))._c2 === 'sidepanel') {
+      try { await chrome.sidePanel.open({tabId:tab.id}); sidePanelWindowId=tab.windowId; return; } catch {}
+    }
+    const closed = await chrome.runtime.sendMessage({
+      type: 'CLOSE_CHAT_PANEL', windowId: tab.windowId
+    }).catch(() => false);
+    if (!closed) {
+      await chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_CHAT' }, { frameId: 0 })
+        .catch(() => {}); // Chrome internal pages have no content script.
+    }
+    return;
+  }
+  if (command !== '_toggle_privacy' && command !== 'toggle-privacy') return;
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab) return;
