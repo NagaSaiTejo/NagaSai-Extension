@@ -88,49 +88,6 @@
   pointer-events: none !important;
 }
 
-/* ─── Toggle Button ─────────────────────────────────────────── */
-#nagasai-toggle {
-  position: fixed !important;
-  bottom: 14px !important;
-  right: 14px !important;
-  width: 36px !important;
-  height: 36px !important;
-  border-radius: 50% !important;
-  background: var(--ns-text-solid) !important;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 15%) !important;
-  cursor: pointer !important;
-  z-index: 2147483646 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease !important;
-  user-select: none !important;
-  box-sizing: border-box !important;
-  opacity: 0.5 !important;
-  border: none !important;
-}
-
-#nagasai-toggle:hover {
-  transform: scale(1.1) !important;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 15%) !important;
-  opacity: 1 !important;
-}
-
-.nagasai-toggle-inner {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.nagasai-toggle-s {
-  font-family: Georgia, 'Times New Roman', serif !important;
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  font-style: italic !important;
-  color: var(--ns-bg-panel) !important;
-  line-height: 1 !important;
-}
-
 /* ─── Panel ─────────────────────────────────────────────────── */
 #nagasai-panel {
   position: fixed !important;
@@ -235,76 +192,7 @@
   transform: scale(1.05) !important;
 }
 
-/* ─── Toolbar (hidden) ──────────────────────────────────────── */
-#nagasai-toolbar {
-  display: none !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  padding: 6px 13px !important;
-  background: var(--ns-bg-header) !important;
-  border-bottom: 1px solid var(--ns-border-light) !important;
-  flex-shrink: 0 !important;
-}
-
-#nagasai-toolbar.ns-show {
-  display: none !important;
-}
-
-.nagasai-user-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 7px !important;
-}
-
-#nagasai-avatar {
-  width: 22px !important;
-  height: 22px !important;
-  border-radius: 50% !important;
-  object-fit: cover !important;
-  border: 2px solid var(--ns-border-heavy) !important;
-  display: none !important;
-}
-
-#nagasai-avatar.ns-show {
-  display: block !important;
-}
-
-#nagasai-username {
-  font-size: 11.5px !important;
-  font-weight: 500 !important;
-  color: var(--ns-text-secondary) !important;
-}
-
-.nagasai-signout-btn {
-  font-size: 11px !important;
-  padding: 3px 8px !important;
-  border-radius: 6px !important;
-  background: rgba(239, 68, 68, 0.1) !important;
-  border: 1px solid rgba(239, 68, 68, 0.25) !important;
-  color: var(--ns-error) !important;
-  cursor: pointer !important;
-  transition: background 0.15s !important;
-  font-family: inherit !important;
-}
-
-.nagasai-signout-btn:hover {
-  background: rgba(239, 68, 68, 0.2) !important;
-}
-
 /* ─── Screens ───────────────────────────────────────────────── */
-#nagasai-signin-screen {
-  display: none !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex: 1 !important;
-  overflow-y: auto !important;
-}
-
-#nagasai-signin-screen.ns-show {
-  display: flex !important;
-}
-
 #nagasai-chat-screen {
   display: none !important;
   flex-direction: column !important;
@@ -326,119 +214,6 @@
 
 #nagasai-settings-screen.ns-show {
   display: flex !important;
-}
-
-/* ─── Sign-In Content ────────────────────────────────────────── */
-.nagasai-signin-content {
-  text-align: center !important;
-  width: 100% !important;
-  padding: 24px 20px !important;
-}
-
-.nagasai-signin-logo {
-  width: 64px !important;
-  height: 64px !important;
-  margin: 0 auto 18px !important;
-  border-radius: 18px !important;
-  background: var(--ns-text-solid) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 15%) !important;
-}
-
-.nagasai-signin-logo span {
-  display: none !important;
-}
-
-.nagasai-signin-logo img {
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  border-radius: 16px !important;
-}
-
-.nagasai-alt-link {
-  font-size: 11px !important;
-  color: var(--ns-text-accent) !important;
-  text-decoration: none !important;
-  opacity: 0.8 !important;
-  transition: opacity 0.2s !important;
-}
-
-.nagasai-alt-link:hover {
-  opacity: 1 !important;
-  text-decoration: underline !important;
-}
-
-.nagasai-signin-content h2 {
-  font-size: 17px !important;
-  font-weight: 700 !important;
-  color: var(--ns-text-primary) !important;
-  margin: 0 0 8px !important;
-}
-
-.nagasai-signin-content p {
-  font-size: 12px !important;
-  color: var(--ns-text-secondary) !important;
-  margin: 0 0 16px !important;
-  line-height: 1.6 !important;
-}
-
-#nagasai-signin-error {
-  color: var(--ns-error) !important;
-  font-size: 11px !important;
-  margin-top: 8px !important;
-  min-height: 14px !important;
-  display: block !important;
-}
-
-.nagasai-free-badges {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 5px !important;
-  justify-content: center !important;
-  margin-bottom: 16px !important;
-}
-
-.nagasai-free-pill {
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  padding: 3px 9px !important;
-  border-radius: 20px !important;
-  background: var(--ns-hover) !important;
-  border: 1px solid var(--ns-border-heavy) !important;
-  color: var(--ns-text-accent) !important;
-}
-
-.nagasai-google-btn {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 9px !important;
-  width: 100% !important;
-  padding: 11px !important;
-  border-radius: 12px !important;
-  background: var(--ns-bg-item) !important;
-  border: 1px solid var(--ns-border-medium) !important;
-  color: var(--ns-text-primary) !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
-  cursor: pointer !important;
-  transition: background 0.2s, border-color 0.2s, transform 0.15s !important;
-  font-family: inherit !important;
-}
-
-.nagasai-google-btn:hover {
-  background: var(--ns-bg-item-hover) !important;
-  border-color: var(--ns-border-heavy) !important;
-  transform: translateY(-1px) !important;
-}
-
-.nagasai-google-btn:disabled {
-  opacity: 0.5 !important;
-  cursor: not-allowed !important;
-  transform: none !important;
 }
 
 /* ─── Model Bar ──────────────────────────────────────────────── */
@@ -533,18 +308,6 @@
   text-align: left !important;
   padding: 2px 1px !important;
   gap: 5px !important;
-}
-
-.nagasai-empty-icon {
-  width: 36px !important;
-  height: 36px !important;
-  border-radius: 16px !important;
-  background: var(--ns-raised) !important;
-  border: 1px solid var(--ns-border-medium) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  font-size: 26px !important;
 }
 
 .nagasai-empty-state p {
@@ -937,73 +700,6 @@
   gap: 10px !important;
 }
 
-.nagasai-settings-section {
-  font-size: 9px !important;
-  font-weight: 700 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 1.2px !important;
-  color: var(--ns-text-accent) !important;
-  margin: 6px 0 0 !important;
-}
-
-.nagasai-settings-user {
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  padding: 10px 12px !important;
-  border-radius: 12px !important;
-  background: var(--ns-bg-item) !important;
-  border: 1px solid var(--ns-border-medium) !important;
-}
-
-.nagasai-settings-avatar {
-  width: 34px !important;
-  height: 34px !important;
-  border-radius: 50% !important;
-  object-fit: cover !important;
-  border: 2px solid var(--ns-border-heavy) !important;
-}
-
-.nagasai-settings-name {
-  font-size: 12.5px !important;
-  font-weight: 600 !important;
-  color: var(--ns-text-primary) !important;
-}
-
-.nagasai-settings-email {
-  font-size: 10.5px !important;
-  color: var(--ns-text-secondary) !important;
-}
-
-.nagasai-signout-full {
-  width: 100% !important;
-  padding: 8px !important;
-  text-align: center !important;
-  border-radius: 10px !important;
-  font-size: 12px !important;
-}
-
-.nagasai-about-card {
-  background: var(--ns-bg-item) !important;
-  border: 1px solid var(--ns-border-medium) !important;
-  border-radius: 12px !important;
-  padding: 12px 14px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-}
-
-.nagasai-about-card p {
-  font-size: 11.5px !important;
-  color: var(--ns-text-secondary) !important;
-  margin: 0 !important;
-  line-height: 1.55 !important;
-}
-
-.nagasai-about-card strong {
-  color: var(--ns-text-primary) !important;
-}
-
 /* ─── Settings Keys Form ─────────────────────────────────────── */
 .nagasai-keys-form {
   display: flex !important;
@@ -1172,23 +868,6 @@
   font-family: inherit !important;
   font-size: inherit !important;
 }
-
-/* ─── Locked Guest Mode ────────────────────────────────────────── */
-#nagasai-locked-message {
-  display: none !important;
-}
-
-#nagasai-chat-screen.nagasai-chat-screen--locked #nagasai-locked-message {
-  display: flex !important;
-}
-
-#nagasai-chat-screen.nagasai-chat-screen--locked .nagasai-model-bar,
-#nagasai-chat-screen.nagasai-chat-screen--locked #nagasai-messages,
-#nagasai-chat-screen.nagasai-chat-screen--locked .nagasai-input-row {
-  display: none !important;
-}
-
-/* ─── sidepanel.html overrides ───────────────────────────────── */
 
 /* Shared controls, scoped to the extension root. */
 #nagasai-root [hidden] {display:none!important}

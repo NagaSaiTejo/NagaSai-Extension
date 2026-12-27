@@ -8,35 +8,23 @@
 
   // ── Obfuscated message types (must match background.js) ────────
   const T = {
-    SIGN_IN: '_r1',
-    SIGN_OUT: '_r2',
     GET_AUTH_STATE: '_r3',
     GET_API_KEYS: '_r4',
     SAVE_API_KEYS: '_r5',
-    LLM_REQUEST: '_r6',
-    CAPTURE_SCREENSHOT: '_r7',
     OPEN_SIDEPANEL: '_r10',
     GET_SIDEPANEL_STATE: '_r11',
     PULL_PAGE_CONTENT: '_ra',
     SIDEPANEL_STATE: '_rb',
     OPEN_FLOATING: '_rc',
     TOGGLE_PRIVACY: '_rd',
-    TOGGLE_COPY_PASTE: '_re',
-    GET_COPY_PASTE_STATE: '_rf',
-    START_GENERATION: 'START_GENERATION',
-    STOP_GENERATION: 'STOP_GENERATION',
   };
 
   // ── Obfuscated storage keys (must match background.js) ─────────
   const K = {
-    CHAT_HISTORY: '_c1',
     PREFERRED_MODE: '_c2',
     SELECTED_PROVIDER: '_c4',
     SELECTED_MODEL: '_c5',
   };
-
-  // ── Port name (must match background.js) ───────────────────────
-  const PORT_NAME = '_p0rt_sp';
 
   // ── Session-unique random suffix for element IDs ───────────────
   const R = Math.random().toString(36).slice(2, 8);
@@ -283,7 +271,7 @@
 
   (async () => {
     await refreshAuthState();
-    
+
     // Restore selected provider and model after keys are loaded
     chrome.storage.local.get([K.SELECTED_PROVIDER, K.SELECTED_MODEL], (data) => {
       if (data[K.SELECTED_PROVIDER]) selectedProvider = data[K.SELECTED_PROVIDER];
@@ -520,7 +508,6 @@
     });
 
 
-
     const opacitySlider = panel.querySelector('#nagasai-pref-opacity');
     if (opacitySlider) {
       opacitySlider.value = storedOpacity;
@@ -662,15 +649,15 @@
       <body>
         <h2 style="text-align: center;">NagaSai AI Chat Export</h2>
     `;
-    
+
     chatHistory.forEach((msg) => {
       const roleLabel = msg.role === 'user' ? 'You' : 'NagaSai AI';
       let content = (msg.content || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');
       htmlContent += `\n<div class="msg ${msg.role}">\n  <div class="role">${roleLabel}</div>\n  <div class="content"><pre>${content}</pre></div>\n</div>`;
     });
-    
+
     htmlContent += '\n</body>\n</html>';
-    
+
     const blob = new Blob([htmlContent], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -912,11 +899,10 @@ Instructions:
   function renderView() {
     const chatScreen = q('#nagasai-chat-screen');
     const settingsScreen = q('#nagasai-settings-screen');
-    const toolbar = q('#nagasai-toolbar');
-    
+
     if (!chatScreen) return;
 
-    hide(chatScreen); hide(settingsScreen); hide(toolbar);
+    hide(chatScreen); hide(settingsScreen);
 
     if (currentView === 'settings') {
       show(settingsScreen); populateSettingsUser();
@@ -1111,7 +1097,6 @@ Instructions:
   }
 
 
-
   function setLoading(isLoad) {
     isLoading = isLoad;
     const sendBtn = q('#nagasai-send-btn');
@@ -1254,7 +1239,6 @@ Instructions:
       }
     });
   }
-
 
 
   // ── Screenshot Handlers ────────────────────────────────────────

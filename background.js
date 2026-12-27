@@ -13,7 +13,6 @@ const T = {
   CAPTURE_SCREENSHOT: '_r7',
   OPEN_SIDEPANEL: '_r10',
   GET_SIDEPANEL_STATE: '_r11',
-  PULL_PAGE_CONTENT: '_ra',
   SIDEPANEL_STATE: '_rb',
   OPEN_FLOATING: '_rc',
   TOGGLE_PRIVACY: '_rd',   // privacy mode: hide/show all extension UI
@@ -23,12 +22,7 @@ const T = {
   STOP_GENERATION: 'STOP_GENERATION',
 };
 
-const K = {
-  USER: '_s1',
-  API_KEYS: '_s4',
-};
-
-// ── Port name (must match content.js) ────────────────────────────
+// ── Port name (must match sidepanel.js) ────────────────────────────
 const PORT_NAME = '_p0rt_sp';
 
 let sidePanelOpen = false;
@@ -155,7 +149,7 @@ async function saveApiKeys({payload:newKeys,syncKeys,baseline}, sendResponse) {
       sendResponse({success:false,conflict:true});
       return;
     }
-    
+
     // Only update keys that do not contain the mask '****'
     const finalKeys = { ...existingKeys };
     for (const [k, v] of Object.entries(newKeys)) {

@@ -494,7 +494,7 @@ window.NagaSaiShared = {
   formatMessage: function (text) {
     if (!text || typeof text !== 'string') return '';
     let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    
+
     // Parse Markdown (Code blocks)
     const blocks = [];
     html = html.replace(/```([a-z0-9+#_.-]*)[ \t]*\r?\n([\s\S]*?)```/gi, (match, lang, code) => {
@@ -588,9 +588,6 @@ window.NagaSaiShared = {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-      </div>
-
-      <div id="nagasai-toolbar" style="display:none;">
       </div>
 
       <div id="nagasai-chat-screen">

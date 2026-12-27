@@ -3,23 +3,14 @@
 (function () {
   // Obfuscated message types (must match background.js)
   const T = {
-    SIGN_IN: '_r1',
-    SIGN_OUT: '_r2',
     GET_AUTH_STATE: '_r3',
     GET_API_KEYS: '_r4',
     SAVE_API_KEYS: '_r5',
-    LLM_REQUEST: '_r6',
-    CAPTURE_SCREENSHOT: '_r7',
-    OPEN_SIDEPANEL: '_r10',
     TOGGLE_PRIVACY: '_rd',
-    TOGGLE_COPY_PASTE: '_re',
-    GET_COPY_PASTE_STATE: '_rf',
     PULL_PAGE_CONTENT: '_ra',
     OPEN_FLOATING: '_rc',
-    START_GENERATION: 'START_GENERATION',
-    STOP_GENERATION: 'STOP_GENERATION'
   };
-  const K = { CHAT_HISTORY: '_c1', PREFERRED_MODE: '_c2', IS_GUEST: '_c3', SELECTED_PROVIDER: '_c4', SELECTED_MODEL: '_c5' };
+  const K = { PREFERRED_MODE: '_c2', SELECTED_PROVIDER: '_c4', SELECTED_MODEL: '_c5' };
   const PORT_NAME = '_p0rt_sp';
 
   // Bug #5 Fix: Sliding window — only send last N messages to LLM
@@ -29,7 +20,6 @@
   const { PROVIDERS, MAX_CONTEXT_MESSAGES, formatMessage } = window.NagaSaiShared;
 
   // ─── State ──────────────────────────────────────────────
-  let panelOpen = false;
   let currentView = 'chat';
   let generation = null;
   let authState = { signedIn: false, user: null, token: null };
@@ -69,13 +59,12 @@
     busy:()=>isLoading||isFileUploading, render:renderMessages, getKeys:()=>apiKeys,
     models:renderProviderSelect, attach:setAttachment, clear:removeScreenshot, sendChat:sendUserMessage,
     open:()=>{  currentView='chat';renderView(); },
-    close:()=>{panelOpen=false;panel.classList.remove('nagasai-panel--open');}
+    close:()=>{panel.classList.remove('nagasai-panel--open');}
   });
 
   panelRoot.style.opacity = '1';
 
   // Force full-screen open immediately since it's the side panel
-  panelOpen = true;
   panel.classList.add('nagasai-panel--open');
 
   // Notify background script we are open so it hides the floating toggle
@@ -97,7 +86,7 @@
     }
   });
 
-  chrome.storage.local.get([K.IS_GUEST, K.SELECTED_PROVIDER, K.SELECTED_MODEL], (data) => {
+  chrome.storage.local.get([K.SELECTED_PROVIDER, K.SELECTED_MODEL], (data) => {
     if (data[K.SELECTED_PROVIDER]) selectedProvider = data[K.SELECTED_PROVIDER];
     if (data[K.SELECTED_MODEL]) selectedModel = data[K.SELECTED_MODEL];
 
@@ -132,7 +121,6 @@
 
     setupEventListeners();
   })();
-
 
 
   // ─── Auth ────────────────────────────────────────────────
@@ -180,7 +168,6 @@
       // Close the side panel
       window.close();
     });
-
 
 
     panel.querySelector('#nagasai-settings-btn').addEventListener('click', () => {
@@ -303,15 +290,15 @@
       <body>
         <h2 style="text-align: center;">NagaSai AI Chat Export</h2>
     `;
-    
+
     chatHistory.forEach((msg) => {
       const roleLabel = msg.role === 'user' ? 'You' : 'NagaSai AI';
       let content = (msg.content || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\n/g, '<br>');
       htmlContent += `\n<div class="msg ${msg.role}">\n  <div class="role">${roleLabel}</div>\n  <div class="content"><pre>${content}</pre></div>\n</div>`;
     });
-    
+
     htmlContent += '\n</body>\n</html>';
-    
+
     const blob = new Blob([htmlContent], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -545,32 +532,17 @@ Instructions:
     }
   }
 
-  function hasAnyKey() {
-    return !!(
-      (apiKeys.google && apiKeys.google.trim()) ||
-      (apiKeys.groq && apiKeys.groq.trim()) ||
-      (apiKeys.openai && apiKeys.openai.trim()) ||
-      (apiKeys.anthropic && apiKeys.anthropic.trim()) ||
-      (apiKeys.openrouter && apiKeys.openrouter.trim()) ||
-      (apiKeys.nvidia && apiKeys.nvidia.trim()) ||
-      (apiKeys.customKey && apiKeys.customKey.trim()) ||
-      (apiKeys.customUrl && apiKeys.customUrl.trim())
-    );
-  }
-
   // ─── UI Helpers ───────────────────────────────────────────────
   function show(el) { if (el) el.classList.add('ns-show'); }
   function hide(el) { if (el) el.classList.remove('ns-show'); }
 
   function renderView() {
-    const signInScreen = panel.querySelector('#nagasai-signin-screen');
     const chatScreen = panel.querySelector('#nagasai-chat-screen');
     const settingsScreen = panel.querySelector('#nagasai-settings-screen');
-    const toolbar = panel.querySelector('#nagasai-toolbar');
 
     if (!chatScreen) return;
 
-    hide(chatScreen); hide(settingsScreen); hide(toolbar);
+    hide(chatScreen); hide(settingsScreen);
 
     if (currentView === 'settings') {
       show(settingsScreen);
@@ -951,7 +923,6 @@ Instructions:
       }
     });
   }
-
 
 
   // ─── Screenshot Handlers ─────────────────────────────────
