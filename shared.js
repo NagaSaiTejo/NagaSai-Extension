@@ -283,13 +283,13 @@ window.NagaSaiShared = {
     }
     if (!visuals && message.image) return '';
     if (visuals && (page.missing || (!page.content && !page.image)))
-      return 'Some visuals could not be read. For missing questions, attach Tools → Full page screenshot.\n\n';
+      return 'Some visuals were unavailable. Attach a visible crop with Tools → Select screen area.\n\n';
     if (page.truncated) return 'Using excerpts from a long page.\n\n';
     return page.content || message.image ? '' : 'No readable page text.\n\n';
   },
 
   needsImages(text) {
-    return /\b(?:ans|q\d+|mcqs?|questions?|solutions?)\b|show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|on screen|which one|explain this|summari[sz]/i.test(text);
+    return /\b(?:ans|q\d+|mcqs?|questions?|solutions?)\b|show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|full page|loaded page|all items|all of these|each of these|on screen|which one|explain this|summari[sz]/i.test(text);
   },
 
   candidates: {

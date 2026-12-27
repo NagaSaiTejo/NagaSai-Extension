@@ -1,45 +1,3 @@
-// Manual only. The browser captures viewports, so assemble non-overlapping rows locally.
-window.NagaSaiShared.captureFullPage = async function (capture) {
-  const doc=document.scrollingElement;
-  const {scrollX:x,scrollY:y,innerWidth:vw,innerHeight:vh}=window;
-  const width=doc.clientWidth, step=doc.clientHeight, height=doc.scrollHeight;
-  const url=location.href;
-  if(!width || !step || doc.scrollWidth>width+2 || height>step*20)
-    throw Error('Page is too wide or long. Use Select screen area for individual questions.');
-  const scale=Math.min(devicePixelRatio,1600/width,15000/height,Math.sqrt(12000000/(width*height)));
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.round(width*scale);
-  canvas.height=Math.round(height*scale);
-  const pen=canvas.getContext('2d',{alpha:false});
-  const check=top=>{
-    if(document.hidden || location.href!==url || innerWidth!==vw || innerHeight!==vh ||
-       doc.scrollHeight!==height || doc.clientWidth!==width || Math.abs(scrollY-top)>1)
-      throw Error('Page changed during capture. Let it finish loading and try again.');
-  };
-  try {
-    for(let start=0;start<height;start+=step){
-      const top=Math.min(start,height-step);
-      window.scrollTo({left:0,top,behavior:'instant'});
-      await new Promise(resolve=>setTimeout(resolve,start?560:220));
-      check(top);
-      const frame=new Image();
-      frame.src=await capture();
-      await frame.decode();
-      check(top);
-      const end=Math.min(height,start+step);
-      const dy=Math.round(start*scale);
-      pen.drawImage(frame,0,(start-top)*frame.height/vh,width*frame.width/vw,(end-start)*frame.height/vh,
-        0,dy,canvas.width,Math.round(end*scale)-dy);
-    }
-    const image=canvas.toDataURL('image/jpeg',0.9);
-    if(image.length<32 || image.length>5200000)throw Error('Screenshot too large. Select a smaller area.');
-    return image;
-  } finally {
-    window.scrollTo({left:x,top:y,behavior:'instant'});
-    canvas.width=0;
-  }
-};
-
 // Keep the original preview intact. Only split the outgoing copy for multi-image APIs.
 window.NagaSaiShared.pageSections=async function(source){
   const image=new Image();
@@ -69,7 +27,7 @@ window.NagaSaiShared.pageSections=async function(source){
 // Rasterize inline diagrams as images without resolving external references.
 window.NagaSaiShared.readVisualPage = async function (launcher) {
   // Wait briefly for in-flight images, without triggering lazy loads or scrolling.
-  const pending=Array.from(document.images).filter(img=>!img.complete && img.loading!=='lazy' && img.currentSrc).slice(0,12);
+  const pending=Array.from(document.images).filter(img=>!img.complete && img.loading!=='lazy' && img.currentSrc).slice(0,24);
   if(pending.length)await Promise.race([
     Promise.allSettled(pending.map(img=>img.decode())),
     new Promise(resolve=>setTimeout(resolve,650))
@@ -78,7 +36,7 @@ window.NagaSaiShared.readVisualPage = async function (launcher) {
   const visible = Array.from(document.querySelectorAll('svg')).filter(el=>{
     const r=el.getBoundingClientRect();
     return r.width>=80 && r.height>=36 && !el.closest('nav,footer,[hidden],svg svg');
-  }).slice(0,12);
+  }).slice(0,24);
   await Promise.all(visible.map(async el=>{
     if(el.querySelectorAll('*').length>1500)return;
     const copy=el.cloneNode(true);
@@ -105,6 +63,11 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
   const sheet = document.createElement('canvas');
   const tiles=[];
   let count = 0, missing = 0, text = '';
+  let shortened=false;
+  function compact(){
+    shortened=true;
+    text=window.NagaSaiShared.relevant?.(text,'entire page',64000) ?? text.slice(0,64000);
+  }
   const seen = new Map();
   function visual(node) {
     const box = node.getBoundingClientRect();
@@ -115,7 +78,7 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
     node = diagrams.get(node) || node;
     const src = node.currentSrc || node;
     if (seen.has(src)) return '[Image ' + seen.get(src) + ']' + alt;
-    if (visuals && count < 12 && node.matches('img,canvas')) {
+    if (visuals && count < 24 && node.matches('img,canvas')) {
       try {
         const w = node.naturalWidth || node.width;
         const h = node.naturalHeight || node.height;
@@ -153,7 +116,8 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
       }
     });
     let n;
-    while (text.length < 64000 && (n = walker.nextNode())) {
+    while ((n = walker.nextNode())) {
+      if(text.length>256000)compact();
       const el = n.nodeType === 3 ? n.parentElement : n;
       if (el.closest('svg,math') && (!el.matches('svg,math')||n.nodeType===3)) continue;
       if (el.ownerDocument.defaultView.getComputedStyle(el).visibility !== 'visible') continue;
@@ -197,6 +161,8 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
     });
     image=sheet.toDataURL('image/jpeg',0.9);
   }
-  const truncated = text.length >= 64000;
+  const truncated = shortened || text.length > 64000;
+  // Retain question markers and their neighbours even after a long article.
+  if(text.length>64000)compact();
   return { content: text.slice(0, 64000).trim() + (truncated ? ' [Page truncated]' : ''), image, missing, truncated };
 };
