@@ -1,0 +1,170 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../ui.css">
+<script src="../shared.js"></script>
+<script src="../libs/pdf.min.js"></script>
+<script src="../libs/pdf.worker.min.js"></script>
+<script src="../libs/mammoth.browser.min.js"></script>
+<script src="../attachments.js"></script>
+<script src="../page_context.js"></script>
+<body>
+<main id="nagasai-root" class="ns-dark-theme"></main>
+<svg width="150" height="80" xmlns="http://www.w3.org/2000/svg"><circle r="20" cx="30" cy="30" fill="red"/></svg>
+<math><mi>x</mi><mo>+</mo><mn>1</mn></math>
+<script>
+const db={_c1:[{role:'user',content:'older'}],nsPosition:{x:42,y:10,w:410,h:320}};
+const local={
+  get:async k=>k===null?{...db}:Object.fromEntries([k].flat().map(key=>[key,db[key]])),
+  set:async patch=>Object.assign(db,structuredClone(patch)),
+  remove:async keys=>[keys].flat().forEach(k=>delete db[k]),
+  onChanged:{addListener(){}}
+};
+chrome.storage={local};
+chrome.runtime={onMessage:{addListener(){}},sendMessage:async ({type})=>type==='NS_SCOPE'?{scope:'one',tabId:9,url:'https://example.com/'}:{}};
+</script>
+<script src="../workspace.js"></script>
+<script>
+const assert=(ok,name)=>{if(!ok)throw Error(name);};
+window.onload=async()=>{
+  try{
+    const api=window.NagaSaiShared,root=document.querySelector('main');
+    const visual=await api.readVisualPage();
+    assert(visual.image && visual.content.includes('Equation x+1'),'SVG and MathML '+visual.content);
+    root.innerHTML=api.buildPanelHTML(false);
+    const panel=root.firstElementChild;
+    panel.classList.add('nagasai-panel--open');
+    let chat=[],configuredKeys={};
+    const noop=()=>{};
+    const launcher=document.createElement('button');
+    const w=api.workspace({panel,root,launcher,side:false,getHistory:()=>chat,setHistory:m=>chat=m,busy:()=>false,
+      render:noop,getKeys:()=>configuredKeys,models:noop,attach:noop,clear:noop,sendChat:noop,open:noop,close:noop});
+    await w.init;
+    panel.querySelector('[data-tools]').click();
+    const menu=panel.querySelector('.ns-drawer');
+    assert(menu.textContent.includes('Select screen area') && !/Read loaded page|Full page screenshot|Full visible tab|Expand chat/.test(menu.textContent),'capture menu');
+    menu.querySelector('button').click();
+    const atDefault=()=>{
+      const rect=panel.getBoundingClientRect();
+      return !panel.style.left&&!panel.style.top&&!panel.style.width&&!panel.style.height&&
+        Math.abs(rect.right-innerWidth+14)<1&&Math.abs(rect.bottom-innerHeight+(innerHeight<=490?6:60))<1;
+    };
+    assert(atDefault(),'new page ignores saved coordinates');
+    Object.assign(panel.style,{left:'9999px',top:'9999px',width:'365px',height:'335px'});
+    window.dispatchEvent(new Event('resize'));
+    const moved=panel.getBoundingClientRect();
+    assert(moved.right<=innerWidth&&moved.bottom<=innerHeight,'clamp moved panel');
+    panel.querySelector('#nagasai-header').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    document.dispatchEvent(new PointerEvent('pointerup'));
+    assert(db.nsPosition.x===42,'drag stays on this page');
+    window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    assert(atDefault(),'back navigation restores default size and position');
+    const keysPanel=panel.querySelector('.ns-keys');
+    assert(keysPanel===panel.querySelector('.nagasai-settings-wrap').firstElementChild,'keys first');
+    w.keyLocation(false);
+    const welcome=document.createElement('div');
+    assert(keysPanel.open&&w.welcome(welcome)&&welcome.textContent.includes('API key'),'first use');
+    keysPanel.open=false;
+    welcome.querySelector('button').click();
+    assert(keysPanel.open,'setup opens keys');
+    const screen=panel.querySelector('#nagasai-settings-screen');
+    screen.classList.add('ns-show');
+    panel.style.setProperty('width','320px','important');
+    panel.style.setProperty('height','430px','important');
+    const form=keysPanel.querySelector('.nagasai-keys-form');
+    assert(form.firstElementChild.querySelector('#nagasai-save-keys-btn')&&form.querySelectorAll('button').length===1,'single save at top');
+    assert(form.lastElementChild.querySelector('#nagasai-key-smart')&&form.lastElementChild.previousElementSibling.matches('.ns-storage'),'storage before quick setup');
+    assert(screen.clientWidth>0&&screen.scrollWidth<=screen.clientWidth,'settings fit '+screen.scrollWidth+'/'+screen.clientWidth);
+    const rows=Array.from(form.querySelectorAll('.ns-provider-key'));
+    assert(rows.length===6&&rows.every(row=>row.offsetHeight<=34&&getComputedStyle(row.querySelector('label')).textAlign==='left'),'compact left aligned rows');
+    screen.scrollTop=160;
+    assert(Math.abs(form.firstElementChild.getBoundingClientRect().top-screen.getBoundingClientRect().top)<2,'sticky save action');
+    screen.scrollTop=0;
+    screen.classList.remove('ns-show');
+    configuredKeys.google='fake';
+    assert(!w.welcome(welcome),'configured user');
+    assert(keysPanel.querySelector('#ns-device').checked&&!keysPanel.querySelector('#ns-sync').checked,'device only');
+    w.keyLocation(true);
+    assert(!keysPanel.querySelector('#ns-device').checked&&keysPanel.querySelector('#ns-sync').checked,'sync only');
+    const request=[{role:'system',content:'test'},{role:'user',content:'How many?'}];
+    panel.querySelector('#ns-context').checked=true;
+    const longPage='a'.repeat(48000)+' [Image 1] Final options';
+    await w.prepare(request,'google','auto',async visuals=>{
+      assert(visuals,'automatic images without a keyword');
+      return {content:longPage,image:visual.image};
+    });
+    assert(request[1].content.includes(longPage) && request[1].image===visual.image,'automatic long context');
+    const modelSelect=panel.querySelector('#nagasai-model-select');
+    api.renderChoices(modelSelect,'openrouter',[['auto','Auto'],...api.PROVIDERS.openrouter.models],'openrouter/auto',w);
+    assert(modelSelect.value==='openrouter/auto'&&modelSelect.selectedOptions[0].parentElement.label==='Paid','paid selection');
+    assert(modelSelect.querySelector('option[value="openrouter/free"]').parentElement.label==='Free','free group');
+    assert(api.cost('openai','gpt-4o').startsWith('Paid'),'OpenAI billing');
+    assert(api.requestError(Error('HTTP 429: insufficient_quota')).includes('billing'),'credit error');
+    const hide=panel.querySelector('[data-pref="hide"]');
+    hide.click();
+    await new Promise(r=>setTimeout(r,10));
+    assert(launcher.style.visibility==='hidden','hide launcher');
+    hide.click();
+    assert(launcher.style.visibility==='visible','restore launcher');
+    assert(w.ready()&&!chat.length,'new scope');
+    chat.push({role:'user',content:'first',image:'do not save',attachmentText:'private'});
+    await w.save();
+    assert(!JSON.stringify(db).includes('private')&&!JSON.stringify(db).includes('do not save'),'local data minimization');
+    const q=s=>panel.querySelector(s);
+    await q('[data-new]').onclick();
+    assert(!chat.length,'new conversation');
+    chat.push({role:'user',content:'second'});
+    await w.save();
+    await q('[data-history]').onclick();
+    const search=q('.ns-drawer input');search.value='first';search.oninput();
+    assert(q('.ns-drawer').innerText.includes('first')&&!q('.ns-drawer').innerText.includes('second'),'search');
+    await Array.from(panel.querySelectorAll('.ns-drawer button')).find(b=>b.textContent==='first').onclick();
+    assert(chat[0].content==='first','resume');
+    await q('#nagasai-clear').onclick();
+    assert(!chat.length&&!db['nsChat:one']&&q('.ns-drawer').hidden,'one-click delete');
+    await q('.ns-notice button').onclick();
+    assert(chat[0].content==='first'&&db['nsChat:one'].messages.length===1,'undo delete');
+    await q('[data-history]').onclick();
+    await Array.from(panel.querySelectorAll('.ns-drawer button')).find(b=>b.textContent==='Temporary chat').onclick();
+    chat.push({role:'user',content:'never-store'});await w.save();
+    assert(!JSON.stringify(db).includes('never-store'),'temporary');
+    assert(!q('.ns-exit').hidden,'exit visible');
+    await q('.ns-exit').onclick();
+    assert(q('.ns-exit').hidden&&chat[0].content==='first','return to saved chat');
+    assert(db._c1[0].content==='older'&&!db['nsChat:legacy'],'legacy history retained in place');
+    const docs=await api.readAttachments([new File(['alpha'],'one.txt'),new File(['beta'],'two.csv')]);
+    assert(docs.text.includes('alpha')&&docs.text.includes('beta'),'multiple files');
+    const img=document.createElement('canvas');img.width=60;img.height=60;
+    const png=await new Promise(r=>img.toBlob(r));
+    const data=await api.readAttachments([new File([png],'one.png',{type:'image/png'})]);
+    assert(data.image.startsWith('data:image/jpeg'),'image attachment');
+    assert(q('#nagasai-settings-screen .ns-guide'),'settings help');
+    async function office(name,path,xml){
+      const body=await new Response(new Blob([xml]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+      const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46)),end=new DataView(new ArrayBuffer(22));
+      local.setUint32(0,0x04034b50,true);local.setUint16(26,path.length,true);
+      central.setUint32(0,0x02014b50,true);central.setUint16(28,path.length,true);
+      for(const [v,k] of [[local,8],[central,10]]){
+        v.setUint16(k,8,true);v.setUint32(k+10,body.byteLength,true);v.setUint32(k+14,xml.length,true);
+      }
+      end.setUint32(0,0x06054b50,true);end.setUint16(8,1,true);end.setUint16(10,1,true);
+      end.setUint32(12,46+path.length,true);end.setUint32(16,30+path.length+body.byteLength,true);
+      return new File([local,path,body,central,path,end],name);
+    }
+    const batch=await api.readAttachments([
+      await office('slides.pptx','ppt/slides/slide1.xml','<slide><t>Title</t></slide>'),
+      await office('book.xlsx','xl/worksheets/sheet1.xml','<sheet><c r="A1"><v>42</v></c></sheet>'),
+      await office('memo.docx','word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Memo</w:t></w:r></w:p></w:body></w:document>')
+    ]);
+    assert(['Title','A1=42','Memo'].every(s=>batch.text.includes(s)),'Office formats');
+    let pdf='%PDF-1.4\n',xref='xref\n0 4\n0000000000 65535 f \n';
+    ['Catalog /Pages 2 0 R','Pages /Kids [3 0 R] /Count 1','Page /Parent 2 0 R /MediaBox [0 0 120 150] /Resources <<>>'].forEach((obj,i)=>{
+      xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n';
+      pdf+=(i+1)+' 0 obj\n<< /Type /'+obj+' >>\nendobj\n';
+    });
+    pdf+=xref+'trailer\n<< /Root 1 0 R /Size 4 >>\nstartxref\n'+pdf.length+'\n%%EOF';
+    const scan=await api.readAttachments([new File([pdf],'blank.pdf')]);
+    assert(scan.image&&scan.text.includes('Scanned page'),'PDF fallback');
+    document.body.textContent='PASS';
+  }catch(e){document.body.textContent='FAIL '+e.stack;}
+};
+</script>

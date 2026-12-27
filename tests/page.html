@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="../shared.js"></script>
+<script>window.chrome.runtime={};window.chrome.storage={local:{}};</script>
+<script src="../workspace.js"></script>
+<script src="../page_context.js"></script>
+<body>
+<div hidden>hidden-answer</div>
+<iframe srcdoc="<button>Pay</button><script src='../content.js'></script>"></iframe>
+<script>
+for (let i = 1; i <= 10; i++) {
+  const row = document.createElement('p');
+  const canvas = document.createElement('canvas');
+  canvas.getContext('2d').fillText('Question ' + i, 20, 40);
+  row.append('Q' + i, canvas, 'A', document.createElement('br'), 'B');
+  document.body.append(row);
+}
+window.onload = async () => {
+  try {
+    const api = window.NagaSaiShared;
+    const page = api.readPage(true);
+    const sheet = new Image();
+    sheet.src = page.image;
+    await sheet.decode();
+    if (sheet.width !== 632 || sheet.height !== 950 || scrollY !== 0 ||
+        !page.content.includes('Q10 [Image 10] A B') || page.content.includes('hidden-answer') ||
+        api.readPage(false).image || document.querySelector('iframe').contentDocument.querySelector('#__pr_root__')) {
+      throw Error(page.content);
+    }
+    const tall=document.createElement('canvas');
+    tall.width=300;tall.height=3500;
+    const parts=await api.pageSections(tall.toDataURL('image/jpeg'));
+    if(parts.length!==3 || (await api.pageSections(page.image))[0]!==page.image)throw Error('Tall screenshot sections');
+    scrollTo(0,80);
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    let moved=false;
+    addEventListener('scroll',()=>{moved=true;});
+    const extra=document.createElement('canvas');
+    document.body.append('a'.repeat(68000),' Last question ',extra,' Choices');
+    const loaded=await api.readVisualPage();
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    if(moved || scrollY!==80 || !loaded.content.includes('[Image 11] Choices') || !loaded.truncated)
+      throw Error('Offscreen question or scroll position lost');
+    const panel = document.createElement('div');
+    panel.innerHTML = api.buildPanelHTML(true);
+    const models = api.PROVIDERS.openrouter.models;
+    const before = models.length;
+    window.chrome.runtime = { sendMessage: async () => ({success:true, response:'wrong'}) };
+    const refresh = () => api.modelChecks(panel, 'openrouter', refresh);
+    refresh();
+    const btn = panel.querySelector('#ns-checks button');
+    await btn.onclick();
+    if (models.length !== before) throw Error('Failed probe enabled model');
+    Math.random = () => 0;
+    window.chrome.runtime.sendMessage = async () => ({success:true, response:'red red red'});
+    await btn.onclick();
+    if (models.length !== before + 1) throw Error('Probe did not enable model');
+    document.body.textContent = 'PASS';
+  } catch (e) { document.body.textContent = 'FAIL ' + e.stack; }
+};
+</script>

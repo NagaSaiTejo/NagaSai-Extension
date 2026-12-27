@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../ui.css">
+<script src="../shared.js"></script>
+<body>
+<script>
+const listeners = [];
+window.chrome.runtime ||= {};
+window.chrome.storage = {
+  local: {
+    get: (_, callback) => callback({nsTheme:'dark'}),
+    set: ({nsTheme}) => listeners.forEach(fn => fn({nsTheme:{newValue:nsTheme}}, 'local'))
+  },
+  onChanged: {addListener: fn => listeners.push(fn)}
+};
+const roots = [true, false].map(side => {
+  const root = document.createElement('div');
+  root.id = 'nagasai-root';
+  root.innerHTML = NagaSaiShared.buildPanelHTML(side);
+  if (side) document.body.append(root);
+  else {
+    const host = document.createElement('div');
+    document.body.append(host);
+    host.attachShadow({mode:'closed'}).append(document.querySelector('link').cloneNode(), root);
+  }
+  NagaSaiShared.bindTheme(root, side);
+  return root;
+});
+function check(bg, fg) {
+  for (const root of roots) {
+    const style = selector => getComputedStyle(root.querySelector(selector));
+    if (style('#nagasai-panel').backgroundColor !== bg ||
+        style('#nagasai-send-btn').backgroundColor !== fg ||
+        style('#nagasai-send-btn').color !== bg ||
+        style('#ns-context').backgroundColor !== fg) throw Error('Incorrect colors ' + bg);
+    for (const selector of ['#nagasai-header', '#nagasai-provider-select', '#nagasai-input', '#nagasai-key-google']) {
+      for (const value of [style(selector).color, style(selector).backgroundColor]) {
+        const [r,g,b] = value.match(/[0-9]+/g);
+        if (r !== g || g !== b) throw Error(selector + ' ' + value);
+      }
+    }
+  }
+}
+window.onload = () => {
+  try {
+    const black = 'rgb(0, 0, 0)', white = 'rgb(255, 255, 255)';
+    check(black, white);
+    roots[0].querySelector('#nagasai-theme-btn').click();
+    check('rgb(243, 243, 243)', black);
+    roots[1].querySelector('#nagasai-theme-btn').click();
+    check(black, white);
+    document.body.textContent = 'PASS';
+  } catch (error) { document.body.textContent = 'FAIL ' + error.stack; }
+};
+</script>
