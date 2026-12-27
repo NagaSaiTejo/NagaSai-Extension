@@ -1,52 +1,44 @@
-# Privacy Policy for NagaSai AI
+# NagaSai AI privacy policy
 
-**Effective Date:** August 11, 2026
+Applies to NagaSai AI version 1.1.4
 
-Thank you for choosing to be part of our community at NagaSai AI ("we", "us", "our"). We are committed to protecting your personal information and your right to privacy. If you have any questions or concerns about this privacy notice, or our practices with regards to your personal information, please contact us.
+## Chrome Web Store Limited Use
 
-When you use our Chrome Extension, NagaSai AI (the "Extension"), we appreciate that you are trusting us with your information. We take your privacy very seriously. In this privacy notice, we seek to explain to you in the clearest way possible what information is processed, how it is used, and what rights you have in relation to it.
+NagaSai AI’s use and transfer of information received through Google APIs, including Chrome extension APIs, adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements.
 
-Please read this privacy notice carefully as it will help you understand what we do with the information that is processed by the Extension.
+NagaSai AI uses this information only to provide or improve the browsing assistance described in this policy. For example, it uses tab information to match a conversation to a page and sends included page content to your selected AI service to answer your question. NagaSai AI does not sell user data or use it for personalized advertising, credit assessments or lending decisions.
 
-## 1. What Information Do We Collect?
+## Optional clipboard controls
 
-**In short:** *We, as the developers of NagaSai AI, do not collect, store, or sell any of your personal data on our servers. All data processing happens locally on your device or is sent directly to your chosen AI providers.*
+Selecting **Copy** on a response or code block writes that content to your clipboard. The separate **copy/paste** switch remembers your choice for a site across matching tabs. Chrome local extension storage holds enabled site origins (or local file URLs for permitted files) and tab IDs with their activation state. Turning the switch off removes the saved site preference.
 
-To function properly, the Extension processes the following information locally on your device:
-*   **Authentication Information:** If you use "Guest Mode" and provide your own API keys (e.g., for OpenAI, Google Gemini, Anthropic, Groq), these keys are stored strictly locally in your browser's local storage (or synced via Chrome Sync if you have it enabled). We never transmit these keys to our own servers.
-*   **Website Content & Screenshots:** When you ask the AI to summarize or analyze a webpage, the Extension extracts the text content (DOM) of the active tab. If you use the Camera feature, it captures a screenshot of the active tab. This data is **only** captured when you explicitly initiate a request.
-*   **Personal Communications:** Your chat history with the AI assistant is saved locally in your browser so you can review previous conversations.
+When enabled, the extension uses Chrome's scripting permission to run bundled code in the page and accessible embedded frames. It uses frame navigation events to apply the setting to newly loaded frames. It adjusts selection behavior and handles copy, paste, cut and context-menu events, which can change how the site's own controls work.
 
-## 2. How Is Your Information Shared?
+The clipboard feature processes selected text during copy and plain text supplied by the browser during paste. This handling happens locally. It does not keep a clipboard history or send clipboard events to AI providers. A website can receive text you paste into its fields. Text you include in a chat or page context is subject to the data practices below.
 
-**In short:** *Your data is only shared with the third-party AI providers you interact with.*
+## What stays in Chrome
 
-Because NagaSai AI acts as a bridge between your browser and Large Language Models (LLMs), the Website Content, Screenshots, and Chat Prompts you submit are transmitted directly to the APIs of the AI providers (such as Google, OpenAI, Anthropic, Groq, or Pollinations.ai) to generate a response. 
+NagaSai AI uses Chrome extension storage for preferences, model choices, favorites, saved conversations, attachment names, pins, provider catalog results and daily usage estimates. Tab identifiers and page URLs without fragments are used in session storage to associate conversations with pages. The extension reads tab titles and URLs to offer tab comparison.
 
-We do not act as a middleman. Your data is sent directly from your browser to these providers. The use of your data by these providers is governed by their respective Privacy Policies. We encourage you to review the privacy policies of the AI models you choose to use.
+Newly saved API keys are stored on this device by default. Existing synced settings can still be read. If you enable key sync when saving, Chrome can synchronize credentials across devices signed into your account. Saving with sync off stores keys locally and removes the synchronized copy. Extension storage is not a password vault.
 
-**We do not sell, rent, or trade your personal information or browsing data to any third parties.**
+Saved chats include prompts and model responses. They can contain quotes from pages or documents and text you selected. New saved chat records omit raw attachments and screenshots. Temporary chats stay in memory in the current view. Usage counters can still be updated. They include local daily totals and the most recent token counts per model when provided, without storing image contents in usage records.
 
-## 3. How Long Do We Keep Your Information?
+## What leaves the device
 
-**In short:** *We do not keep your information. You control your data.*
+If you use voice input, Chrome's speech recognition service may process microphone audio remotely. The resulting text appears in the chat input for review.
 
-Because all data (chat history, API keys, preferences) is stored locally on your device, it is kept only for as long as you choose to keep it. You can delete your chat history or remove your API keys at any time directly through the Extension's settings or by clearing your browser's local storage. Uninstalling the Extension will also remove this local data.
+The extension contacts supported provider catalog endpoints using configured credentials to check availability. Catalog checks can occur when opening chat or refreshing availability and do not require a chat prompt.
 
-## 4. How Do We Keep Your Information Safe?
+When you send a request, the chosen API provider or custom endpoint receives the prompt, recent conversation context, relevant instructions and any included content. This can include page titles, page URLs, excerpts, image sheets, transcript text, selected text, content from selected tabs, attachments and screenshots. Provider tests can send sample requests. A routing service may forward requests to an upstream model provider. These services apply their own retention, training and billing policies. Review those policies before sending private data.
 
-**In short:** *We rely on Chrome's secure storage mechanisms and secure HTTPS connections.*
+Page context can be switched off. The extension uses safeguards for some checkout pages and sensitive inputs, but personal details may still appear in page text or visuals. With Include page context on, each message automatically includes accessible page text and can include images from below the viewport even when the question does not mention images. Manual attachments take priority. It does not scroll or take a screenshot. To read deferred pictures the extension may request up to eight static image files from the current site without sending cookies or following redirects. The site may see these requests. A manual screen selection begins with a local capture of the visible tab. Check the selected area before sending. Hiding chat does not ensure that screen sharing or recording excludes it.
 
-Your API keys and chat history are secured using Chrome's native `chrome.storage` API. When the Extension communicates with third-party AI providers, it does so exclusively over encrypted HTTPS connections, ensuring your prompts and website data are secure in transit.
+## Your controls
 
-## 5. Changes to This Privacy Notice
+- Disable the extension on specified domains or prevent automatic context reading in **Settings → Privacy & storage**. These controls do not redact information you manually include.
+- Use **Chats** to remove saved conversations or set inactive chat expiry. The default keeps chats until deleted. Temporary chat avoids saving a new conversation locally.
+- Change stored keys in Settings. Revoke compromised keys directly with the issuing provider.
+- Local deletion cannot remove data already received by a provider. Contact that provider about its retention and deletion options.
 
-We may update this privacy notice from time to time. The updated version will be indicated by an updated "Effective Date" and the updated version will be effective as soon as it is accessible. We encourage you to review this privacy notice frequently to be informed of how we are protecting your information.
-
-## 6. Contact Us
-
-If you have questions or comments about this notice, you may email us at:
-**tejonagasai@gmail.com**
-
----
-*Note: To comply with the Chrome Web Store Developer Program Policies, please host this document on a public URL (such as GitHub Pages, a public Notion page, or a Google Doc published to the web) and provide that link in your Developer Dashboard.*
+Contact **tejonagasai@gmail.com** with privacy questions.
