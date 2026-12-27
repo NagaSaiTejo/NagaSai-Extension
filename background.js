@@ -233,6 +233,7 @@ chrome.runtime.onConnect.addListener((port) => {
       activeControllers.delete(port);
     }
   });
+  try { port.postMessage({type:'READY'}); } catch {}
 });
 
 

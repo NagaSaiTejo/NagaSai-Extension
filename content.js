@@ -309,7 +309,6 @@
     }
     if (msg.type === T.OPEN_FLOATING) {
       if(workspace.disabled()||isPrivacyMode){sendResponse(false);return;}
-      if(msg.expand)panel.classList.add('ns-expanded');
       sendResponse(true);
       // Only open floating panel if NOT in privacy mode
       if (!isPrivacyMode) {
@@ -378,7 +377,7 @@
     toggleBtn.style.setProperty('top', `${y}px`, 'important');
     toggleBtn.style.setProperty('right', 'auto', 'important');
     toggleBtn.style.setProperty('bottom', 'auto', 'important');
-    if (panelOpen && !panel.classList.contains('ns-expanded')) {
+    if (panelOpen) {
       const pr = panel.getBoundingClientRect();
       panel.style.setProperty('left', `${Math.max(0, Math.min(innerWidth-pr.width, pr.left+dx))}px`);
       panel.style.setProperty('top', `${Math.max(0, Math.min(innerHeight-pr.height, pr.top+dy))}px`);
@@ -843,7 +842,7 @@ Instructions:
           });
         reply.content = warning + response;
       } catch (error) {
-        reply.content += '\n\n' + (generation.signal.aborted ? 'Stopped.' : window.NagaSaiShared.requestError(error));
+        reply.content = window.NagaSaiShared.interruptedReply(reply.content,generation.signal.aborted,error);
       } finally {
         generation = null;
         setLoading(false);
@@ -1063,7 +1062,7 @@ Instructions:
       if (msg.role === 'user') {
         if (msg.content) bubble.appendChild(document.createTextNode(msg.content));
       } else {
-        bubble.innerHTML += formatMessage(msg.content);
+        bubble.innerHTML += formatMessage(msg.role==="assistant" ? msg.content.trimStart() : msg.content);
       }
 
       msgWrapper.appendChild(bubble);
@@ -1130,7 +1129,7 @@ Instructions:
 
   // ── Drag ───────────────────────────────────────────────────────
   function startDrag(e) {
-    if (panel.classList.contains('ns-expanded')||e.target.closest('button,select,input')) return;
+    if (e.target.closest('button,select,input')) return;
     isDragging = true;
     const r = panel.getBoundingClientRect();
     dragOffsetX = e.clientX - r.left;
@@ -1248,7 +1247,7 @@ Instructions:
             // Extension context error — background script may have restarted.
             resolve({
               success: false,
-              error: 'Extension disconnected. Please reload the page and try again.'
+              error: chrome.runtime?.id ? 'Connection interrupted. Please try again.' : 'Extension updated or disabled. Reload this page.'
             });
           } else {
             resolve(response ?? null);
@@ -1257,7 +1256,7 @@ Instructions:
       } catch (_) {
         resolve({
           success: false,
-          error: 'Extension context error. Reload the page to fix this.'
+          error: chrome.runtime?.id ? 'Could not contact the extension. Please try again.' : 'Extension updated or disabled. Reload this page.'
         });
       }
     });

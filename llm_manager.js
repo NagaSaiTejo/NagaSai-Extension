@@ -76,9 +76,9 @@ async function callGemini(model, messages, apiKey, onChunk, signal = null) {
 
     const rawContents = nonSystemMessages.map(m => {
         const parts = [];
-        if (m.image) {
-            const prefix = m.image.split(',')[0];
-            const base64Data = m.image.split(',')[1];
+        for (const image of m.image ? [m.image,...(m.continuationImages || [])] : []) {
+            const prefix = image.split(',')[0];
+            const base64Data = image.split(',')[1];
             const mimeType = prefix.match(/:(.*?);/)[1];
             parts.push({ inlineData: { mimeType, data: base64Data } });
         }

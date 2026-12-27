@@ -126,38 +126,74 @@ window.NagaSaiShared = {
       if (images && this.textOnly.has(payload.model)) {
         throw Error('This model is text-only. Select a vision model or turn off Include page context.');
       }
-      const port = chrome.runtime.connect({ name: 'llm_stream' });
-      let finished = false;
-      const abort = () => finish(signal.reason);
-      const timedOut=()=>finish(Error('No response for 60 seconds.'));
-      let timer = setTimeout(timedOut, 60000);
-      function finish(error, response) {
-        if (finished) return;
-        finished = true;
+      let port, timer, pulse, retry, finished=false, sent=false, attempts=0;
+      const abort=()=>finish(signal.reason);
+      function finish(error,response) {
+        if(finished)return;
+        finished=true;
         clearTimeout(timer);
-        signal.removeEventListener('abort', abort);
-        port.disconnect();
-        if (error) reject(error);
+        clearTimeout(retry);
+        clearInterval(pulse);
+        signal.removeEventListener('abort',abort);
+        try { port?.disconnect(); } catch {}
+        if(error)reject(error);
         else resolve(response);
       }
-      signal.addEventListener('abort', abort, { once: true });
-      port.onDisconnect.addListener(() => finish(Error('Extension disconnected. Reload the page.')));
-      port.onMessage.addListener(msg => {
-        if (finished) return;
-        if (msg.type === 'CHUNK') { clearTimeout(timer); timer=setTimeout(timedOut,60000); onChunk(msg.accumulated); }
-        if (msg.type === 'ERROR') finish(Error(msg.error));
-        if (msg.type === 'DONE') {
-          if (msg.response?.trim()) finish(null, msg.response);
-          else finish(Error('The selected model returned no answer.'));
+      function resetTimeout(){
+        clearTimeout(timer);
+        timer=setTimeout(()=>finish(Error('No response for 60 seconds.')),60000);
+      }
+      function lost(){
+        if(finished || retry)return;
+        if(!chrome.runtime?.id)return finish(Error('Extension updated or disabled. Reload this page.'));
+        // Retry only the handshake. Replaying a provider request could charge twice.
+        if(!sent && attempts<2){
+          retry=setTimeout(connect,250);
+          return;
         }
-      });
-      try { port.postMessage({ type: 'START_GENERATION', payload }); }
-      catch (error) { finish(error); }
+        finish(Error('Connection interrupted. Choose Regenerate to try again.'));
+      }
+      function connect(){
+        retry=null;
+        attempts++;
+        try {
+          const current=port=chrome.runtime.connect({name:'llm_stream'});
+          current.onDisconnect.addListener(()=>{
+            void chrome.runtime.lastError;
+            if(current===port)lost();
+          });
+          current.onMessage.addListener(msg=>{
+            if(finished || current!==port || retry)return;
+            if(msg.type==='READY' && !sent){
+              try { current.postMessage({type:'START_GENERATION',payload}); }
+              catch { return lost(); }
+              sent=true;
+              // Keep the worker active during long waits without extending the answer timeout.
+              pulse=setInterval(()=>{
+                try { current.postMessage({type:'PING'}); } catch { lost(); }
+              },18000);
+            }
+            if(!sent)return;
+            if(msg.type==='CHUNK'){resetTimeout();onChunk(msg.accumulated);}
+            if(msg.type==='ERROR')finish(Error(msg.error));
+            if(msg.type==='DONE'){
+              if(msg.response?.trim())finish(null,msg.response);
+              else finish(Error('The selected model returned no answer.'));
+            }
+          });
+        } catch { lost(); }
+      }
+      signal.addEventListener('abort',abort,{once:true});
+      resetTimeout();
+      connect();
     });
   },
 
   unreliableVision: new Set(['openrouter/free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free']),
   manualOnly: new Set(['gemini-3.6-flash','google/gemma-4-31b-it:free']),
+  interruptedReply(partial,aborted,error){
+    return [partial.trim(),aborted?'Stopped.':this.requestError(error).trim()].filter(Boolean).join('\n');
+  },
   requestError(error){
     const message=error.message||'Unknown error';
     if(/HTTP 402|insufficient[_ ]quota|billing[_ ]hard[_ ]limit|credit balance|insufficient credits|current quota.*billing/i.test(message))return 'Check your provider’s API billing and remaining credits, or choose a free-tier model.';
@@ -186,7 +222,7 @@ window.NagaSaiShared = {
         ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
         : '<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>';
       if (sidePanel) {
-        const background = light ? '#fff' : '#000';
+        const background = light ? '#f3f3f3' : '#000';
         document.documentElement.style.background = background;
         document.body.style.background = background;
       }
@@ -238,18 +274,22 @@ window.NagaSaiShared = {
     message.content = [
       '=== PAGE CONTENT ===', page.title || '', url,
       page.content || '[No readable page content]', '=== END PAGE ===',
+      message.image ? 'Use the attached image for visible questions, even when the text extraction marks an image unavailable. Never guess unreadable questions.' : '',
       'User request: ' + message.content
     ].join('\n');
     if (visuals && page.image) {
       if(this.textOnly.has(model))throw Error('This page includes images. Choose a vision model or turn off page context to ask about text alone.');
       message.image = page.image;
     }
-    return (visuals && page.missing) || page.truncated || !page.content
-      ? 'Some page content was unavailable. Attach a screenshot for missing questions.\n\n' : '';
+    if (!visuals && message.image) return '';
+    if (visuals && (page.missing || (!page.content && !page.image)))
+      return 'Some visuals could not be read. For missing questions, attach Tools → Full page screenshot.\n\n';
+    if (page.truncated) return 'Using excerpts from a long page.\n\n';
+    return page.content || message.image ? '' : 'No readable page text.\n\n';
   },
 
   needsImages(text) {
-    return /show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|on screen|which one|explain this|summari[sz]/i.test(text);
+    return /\b(?:ans|q\d+|mcqs?|questions?|solutions?)\b|show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|on screen|which one|explain this|summari[sz]/i.test(text);
   },
 
   candidates: {

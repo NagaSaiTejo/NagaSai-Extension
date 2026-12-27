@@ -23,13 +23,19 @@
     }
     const count=Math.floor(budget/715);
     const chosen=new Set([parts[0],parts.at(-1)]);
-    if(/summar|overview|entire|all |key points/i.test(query))
+    if(budget>=15000){
+      for(const part of parts){
+        if(chosen.size>=count)break;
+        if(/\[Image \d+\]/.test(part.chunk))chosen.add(part);
+      }
+    }
+    if(chosen.size===2 && /summar|overview|entire|all |key points/i.test(query))
       for(let n=1;n<count-1;n++)chosen.add(parts[Math.round(n*(parts.length-1)/(count-1))]);
     for(const part of parts.sort((a,b)=>b.score-a.score)) {
       if(chosen.size>=count)break;
       chosen.add(part);
     }
-    return [...chosen].sort((a,b)=>a.i-b.i).map(p=>p.chunk).join('\n[…]\n');
+    return [...chosen].sort((a,b)=>a.i-b.i).map((p,n,list)=>(n && p.i!==list[n-1].i+700?'\n[…]\n':'')+p.chunk).join('');
   };
   api.pickModel=({provider,model,keys,settings,catalog,usage,text,image})=>{
     const smart=provider==='smart';
@@ -114,7 +120,7 @@
       drawer.scrollTop=0;
     }
     panel.addEventListener('keydown',e=>{
-      if(e.key==='Escape') {if(!drawer.hidden)hide();else panel.classList.remove('ns-expanded');}
+      if(e.key==='Escape' && !drawer.hidden)hide();
     });
     function caption(){
       q('[data-name]').textContent=temporary?'':title;
@@ -263,7 +269,71 @@
       wrapper.append(bar);
     }
 
+    const preview=q('#nagasai-screenshot-preview');
+    preview.title='Review attached image';
+    preview.alt='Review attached image';
+    preview.tabIndex=0;
+    preview.style.cursor='zoom-in';
+    preview.setAttribute('role','button');
+    preview.onkeydown=e=>{
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();preview.click();}
+    };
+    preview.onclick=()=>{
+      if(!preview.getAttribute('src'))return;
+      show('Attachment preview');
+      const image=new Image();
+      image.src=preview.src;
+      image.alt='Attached image';
+      image.style.cssText='width:100%;height:auto;cursor:zoom-in';
+      image.onclick=()=>{
+        const fit=image.style.width==='100%';
+        image.style.width=fit?'auto':'100%';
+        image.style.cursor=fit?'zoom-out':'zoom-in';
+      };
+      drawer.append(image);
+    };
+    let capturing=false;
+    async function fullPage(){
+      if(capturing)throw Error('Capture already in progress.');
+      if(disabled() || api.matchesHost(location.href,prefs.noContext) ||
+         document.querySelector('input[autocomplete^="cc-"],input[type=password]') ||
+         /\b(checkout|payment|banking)\b/i.test(location.hostname+location.pathname))
+        throw Error('Full-page capture is blocked on this page.');
+      capturing=true;
+      const old=root.style.opacity;
+      const target=tabId;
+      root.style.opacity='0';
+      launcher.style.setProperty('visibility','hidden','important');
+      try {
+        return await api.captureFullPage(async()=> (await send('NS_CAPTURE',{tabId:target})).shot);
+      } finally {
+        capturing=false;
+        root.style.opacity=old;
+        apply();
+      }
+    }
+    async function attachPage(){
+      hide();
+      const target=tabId, original=url, chat=id;
+      if(disabled() || !target)return tell('Select a supported webpage first.');
+      if(busy() || capturing)return tell('Wait for the current task to finish.');
+      try {
+        let image;
+        if(side){
+          capturing=true;
+          tell('Capturing the page. Stay on this tab until the preview appears.');
+          const result=await chrome.tabs.sendMessage(target,{type:'NS_FULL_PAGE',url:original},{frameId:0});
+          if(!result?.image)throw Error(result?.error || 'Open a supported webpage and try again.');
+          image=result.image;
+        } else image=await fullPage();
+        if(target!==tabId || original!==url || chat!==id || busy())throw Error('Tab or chat changed. Capture again.');
+        attach({image,name:'Full page screenshot',text:''});
+        tell('Full page attached. Click the thumbnail to review it.');
+      }catch(e){tell(e.message);}
+      finally{if(side)capturing=false;}
+    }
     async function capture(area) {
+      if(capturing)return tell('Capture already in progress.');
       hide();
       const old=root.style.opacity;
       if(disabled())return tell('Disabled on this domain.');
@@ -297,7 +367,7 @@
     function tools() {
       show('Tools');
       const grid=document.createElement('div');grid.className='ns-grid';drawer.append(grid);
-      grid.append(button('Select screen area',()=>capture(true)),button('Full visible tab',()=>capture(false)),
+      grid.append(button('Select screen area',()=>capture(true)),button('Full page screenshot',attachPage),
         button('Compare tabs',()=>pickTabs().catch(e=>tell(e.message))),
         button('Find a model',modelMenu),
         button('Pinned messages',()=>{
@@ -308,17 +378,9 @@
           }));
           if(!pins.length)drawer.append('Use Pin below any message.');
         }),button('Temporary chat',()=>choose({},true)),
-        button(panel.classList.contains('ns-expanded')?'Restore size':'Expand chat',async()=>{
-          hide();
-          if(side) {
-            if (temporary || input.value || busy())return tell('Finish your draft and leave temporary chat before switching views.');
-            try {
-              if(!await chrome.tabs.sendMessage(tabId,{type:'_rc',expand:true},{frameId:0}))throw Error();
-              window.close();
-            } catch {tell('Open a supported webpage and try again.');}
-          }
-          else panel.classList.toggle('ns-expanded');
-        }),button('Usage today',usageMenu));
+        button('Usage today',usageMenu));
+      grid.children[1].setAttribute('aria-label','Full page screenshot');
+      grid.children[1].title='Temporarily scrolls down the page and restores your position.';
       if(host(url).endsWith('youtube.com')||host(url)==='youtu.be'){
         const note=document.createElement('p');note.textContent='Open Show transcript on YouTube first.';drawer.append(note);
         for(const task of ['Summarize with timestamps','Take notes','Create practice questions','Ask a question']){
@@ -409,7 +471,7 @@
       '<details class="ns-guide"><summary>How to use NagaSai AI</summary>'+
       '<p><b>Start</b> · Open API keys at the top, paste a provider key and save. Choose your provider in chat. Free tier limits depend on your account. Paid models need API billing or credits. Check plan means pricing depends on the model or account. Smart can use paid providers you allow.</p>'+
       '<p><b>Chat</b> · New starts fresh. Chats searches saved conversations. Exit temporary returns to your saved chat and discards temporary messages. Pin a reply to find it in Tools. Edit sends a new turn. Regenerate replaces the last reply.</p>'+
-      '<p><b>Context</b> · Switch on for page questions. Ask about images explicitly. Tools lets you select a screen area or add up to three tabs for your next message. Protected content may require a manual attachment.</p>'+
+      '<p><b>Context</b> · Switch on for page questions. Ask about images explicitly. For image questions, choose Tools → Full page screenshot. It scrolls temporarily and restores your place. Select screen area captures smaller details. Compare tabs adds up to three tabs. Protected content may require a manual attachment.</p>'+
       '<p><b>Files</b> · Upload or drop up to six documents or images together. Paste images with Ctrl+V. New attachments replace the current batch. For YouTube, open Show transcript before using Tools.</p>'+
       '<p><b>Tools</b> · Find a model and star favorites. Usage estimates text tokens and counts image sheets. Check your provider dashboard for billing. Right-click selected text to ask about it.</p>'+
       '<p><b>Privacy</b> · Your provider receives attachments and recent chat text. Check screen captures before sending. The trash icon deletes this chat immediately. Click Undo to restore it before starting another message. Alt+Shift+N toggles chat and Alt+Shift+H toggles privacy mode. Check Keyboard shortcuts before hiding the S. Hiding the interface cannot guarantee exclusion from recordings.</p></details>');
@@ -495,11 +557,19 @@
         popup.style.left=Math.max(0,Math.min(e.clientX,innerWidth-popup.offsetWidth-8))+'px';
         popup.style.top=Math.max(0,Math.min(e.clientY+10,innerHeight-popup.offsetHeight-8))+'px';
       });
-      chrome.runtime.onMessage.addListener(msg=>{if(msg.type==='NS_ASK')selectedText(msg.text);});
+      chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
+        if(msg.type==='NS_ASK')selectedText(msg.text);
+        if(msg.type==='NS_FULL_PAGE'){
+          init.then(()=>{
+            if(msg.url!==location.href.split('#')[0])throw Error('Tab changed. Capture again.');
+            return fullPage();
+          }).then(image=>respond({image}),e=>respond({error:e.message}));
+          return true;
+        }
+      });
       // Position and size belong to this page only. CSS anchors fresh pages.
       let page=location.href.split('#')[0];
       function resetLayout(){
-        panel.classList.remove('ns-expanded');
         for(const prop of ['left','right','top','bottom','width','height','margin'])panel.style.removeProperty(prop);
         for(const prop of ['left','top'])launcher.style.removeProperty(prop);
         launcher.style.setProperty('right','5px','important');
@@ -512,7 +582,6 @@
       window.navigation?.addEventListener('currententrychange',checkPage);
       window.addEventListener('pageshow',e=>{if(e.persisted)resetLayout();});
       function keepVisible(){
-        if(panel.classList.contains('ns-expanded'))return;
         for(const el of [panel,launcher]){
           if(!el.style.left||!el.offsetWidth)continue;
           const r=el.getBoundingClientRect();
@@ -568,6 +637,15 @@
       const stateData=await local.get(['nsCatalog','nsUsage']);
       catalog=stateData.nsCatalog||catalog;usage=stateData.nsUsage;
       const route=api.pickModel({provider,model,keys:getKeys(),settings:prefs,catalog,usage,text:latest.content,image:!!latest.image});
+      if(latest.image && latest.attachmentName==='Full page screenshot' && route.provider==='google'){
+        const sections=await api.pageSections(latest.image);
+        if(sections.length>1){
+          latest.image=sections[0];
+          latest.continuationImages=sections.slice(1);
+          messages[0].content+='\nThe attached images are consecutive sections of a single page, top to bottom. Adjacent edges overlap slightly. Count each question once. Verify spatial details from visible features relative to the viewer.';
+        }
+        if ((await send('NS_SCOPE')).scope!==state.scope)throw Error('Active tab changed. Please retry.');
+      }
       return {warning,route};
     }
     local.onChanged.addListener(changes=>{

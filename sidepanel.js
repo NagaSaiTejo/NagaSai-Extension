@@ -517,7 +517,7 @@ Instructions:
           });
         reply.content = warning + response;
       } catch (error) {
-        reply.content += '\n\n' + (generation.signal.aborted ? 'Stopped.' : window.NagaSaiShared.requestError(error));
+        reply.content = window.NagaSaiShared.interruptedReply(reply.content,generation.signal.aborted,error);
       } finally {
         generation = null;
         setLoading(false);
@@ -752,7 +752,7 @@ Instructions:
           bubble.appendChild(textNode);
         }
       } else {
-        bubble.innerHTML += formatMessage(msg.content);
+        bubble.innerHTML += formatMessage(msg.role==="assistant" ? msg.content.trimStart() : msg.content);
       }
 
       msgWrapper.appendChild(bubble);
@@ -960,7 +960,7 @@ Instructions:
           if (chrome.runtime.lastError) {
             resolve({
               success: false,
-              error: 'Extension disconnected. Please reload the page and try again.'
+              error: chrome.runtime?.id ? 'Connection interrupted. Please try again.' : 'Extension updated or disabled. Reload this page.'
             });
           } else {
             resolve(response ?? null);
@@ -969,7 +969,7 @@ Instructions:
       } catch (_) {
         resolve({
           success: false,
-          error: 'Extension context error. Reload the page to fix this.'
+          error: chrome.runtime?.id ? 'Could not contact the extension. Please try again.' : 'Extension updated or disabled. Reload this page.'
         });
       }
     });

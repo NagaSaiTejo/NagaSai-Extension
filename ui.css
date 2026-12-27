@@ -20,18 +20,18 @@
 
 #nagasai-root.ns-light-theme {
   color-scheme: light;
-  --ns-bg-panel: #fff;
-  --ns-surface: #fafafa;
-  --ns-raised: #f3f3f3;
-  --ns-hover: #e7e7e7;
+  --ns-bg-panel: #f3f3f3;
+  --ns-surface: #efefef;
+  --ns-raised: #e8e8e8;
+  --ns-hover: #dedede;
   --ns-text-solid: #000;
   --ns-text-primary: #171717;
   --ns-text-secondary: #565656;
   --ns-text-placeholder: #686868;
-  --ns-border-light: #ebebeb;
+  --ns-border-light: #ddd;
   --ns-border-medium: #d9d9d9;
   --ns-border-heavy: #aaa;
-  --ns-bg-msg-user: #ededed;
+  --ns-bg-msg-user: #e3e3e3;
   --ns-error: #a11b1b;
   --ns-success: #126333;
   --ns-shadow-panel: 0 12px 40px rgb(0 0 0 / 14%);
@@ -1261,7 +1261,6 @@
 .ns-crop div {position:relative;cursor:crosshair;touch-action:none;user-select:none;width:fit-content}
 .ns-crop img {max-width:88vw;max-height:75vh;display:block}
 .ns-crop i {position:absolute;outline:2px solid white;background:#ffffff42;box-shadow:0 0 0 3px black;pointer-events:none}
-#nagasai-root #nagasai-panel.ns-expanded {inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;resize:none!important;border-radius:0!important}
 #nagasai-root #nagasai-panel {min-width:min(300px,calc(100vw - 16px))!important;min-height:min(320px,93vh)!important}
 #nagasai-root .nagasai-header-right {gap:1px!important}
 #nagasai-root #nagasai-header {padding:8px 10px!important;flex-wrap:wrap}
@@ -1269,5 +1268,5 @@
 #nagasai-root .nagasai-screenshot-preview-wrap.ns-show {max-width:95%;height:auto!important;width:fit-content!important}
 #nagasai-root #nagasai-screenshot-preview {max-height:72px!important;object-fit:contain}
 #nagasai-root #nagasai-settings-screen {overflow-y:auto!important}
-@media(max-height:490px){#nagasai-root #nagasai-panel:not(.ns-expanded){bottom:6px!important;max-height:95vh!important}}
+@media(max-height:490px){#nagasai-root #nagasai-panel{bottom:6px!important;max-height:95vh!important}}
 @media(max-width:380px){#nagasai-root .nagasai-title{font-size:11px!important}#nagasai-root .nagasai-icon-btn{width:23px!important;height:25px!important}}
