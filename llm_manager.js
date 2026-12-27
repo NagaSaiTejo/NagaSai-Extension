@@ -4,6 +4,11 @@ function httpError(res,message) {
     const reset = res.headers.get('x-ratelimit-reset-requests') || res.headers.get('x-ratelimit-reset');
     if(retry) err.reset = /^\d+$/.test(retry) ? new Date(Date.now()+Number(retry)*1000).toISOString() : retry;
     else if(reset) err.reset=reset;
+    err.status=res.status;
+    if(res.status===429 && retry){
+        const until=/^\d+(?:\.\d+)?$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry);
+        if(Number.isFinite(until) && until>Date.now())err.retryAt=until;
+    }
     return err;
 }
 
@@ -19,6 +24,8 @@ async function withKeyFallback(providerName, keysStr, fn) {
             return await fn(keys[i]);
         } catch (err) {
             lastError = err;
+            // Multiple keys can share the same project quota. Do not replay on throttling.
+            if(err.status===429)throw err;
             if (err.name === 'AbortError' || err.name === 'TimeoutError' || err.message?.includes('user aborted')) {
                 throw err;
             }
@@ -31,7 +38,7 @@ async function withKeyFallback(providerName, keysStr, fn) {
 }
 
 // ─── Main Router ─────────────────────────────────────────────────────────────
-export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk = null, signal = null }) {
+export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk = null, signal = null, usage = {} }) {
     // Trim system message if it's too large for general contexts
     const trimmed = messages.map(m => {
         if (m.role === 'system' && m.content.length > 25000) {
@@ -41,29 +48,29 @@ export async function callLLM({ provider, model, messages, apiKeys = {}, onChunk
     });
 
     if (provider === 'google') {
-        return withKeyFallback('Google Gemini', apiKeys.google, key => callGemini(model, trimmed, key, onChunk, signal));
+        return withKeyFallback('Google Gemini', apiKeys.google, key => callGemini(model, trimmed, key, onChunk, signal, usage));
     } else if (provider === 'groq') {
-        return withKeyFallback('Groq', apiKeys.groq, key => callOpenAIFormat(model, trimmed, key, 'https://api.groq.com/openai/v1/chat/completions', onChunk, signal));
+        return withKeyFallback('Groq', apiKeys.groq, key => callOpenAIFormat(model, trimmed, key, 'https://api.groq.com/openai/v1/chat/completions', onChunk, signal, usage));
     } else if (provider === 'openai') {
-        return withKeyFallback('OpenAI', apiKeys.openai, key => callOpenAIFormat(model, trimmed, key, 'https://api.openai.com/v1/chat/completions', onChunk, signal));
+        return withKeyFallback('OpenAI', apiKeys.openai, key => callOpenAIFormat(model, trimmed, key, 'https://api.openai.com/v1/chat/completions', onChunk, signal, usage));
     } else if (provider === 'openrouter') {
-        return withKeyFallback('OpenRouter', apiKeys.openrouter, key => callOpenAIFormat(model, trimmed, key, 'https://openrouter.ai/api/v1/chat/completions', onChunk, signal));
+        return withKeyFallback('OpenRouter', apiKeys.openrouter, key => callOpenAIFormat(model, trimmed, key, 'https://openrouter.ai/api/v1/chat/completions', onChunk, signal, usage));
     } else if (provider === 'anthropic') {
-        return withKeyFallback('Anthropic', apiKeys.anthropic, key => callAnthropic(model, trimmed, key, onChunk, signal));
+        return withKeyFallback('Anthropic', apiKeys.anthropic, key => callAnthropic(model, trimmed, key, onChunk, signal, usage));
     } else if (provider === 'nvidia') {
-        return withKeyFallback('NVIDIA NIM', apiKeys.nvidia, key => callOpenAIFormat(model, trimmed, key, 'https://integrate.api.nvidia.com/v1/chat/completions', onChunk, signal));
+        return withKeyFallback('NVIDIA NIM', apiKeys.nvidia, key => callOpenAIFormat(model, trimmed, key, 'https://integrate.api.nvidia.com/v1/chat/completions', onChunk, signal, usage));
     } else if (provider === 'custom') {
         if (!apiKeys.customUrl) throw new Error('Custom API URL is missing. Please add it in Settings.');
         const m = apiKeys.customModel || model || 'default';
         const customKeys = apiKeys.customKey?.trim();
-        if (!customKeys) return callOpenAIFormat(m, trimmed, '', apiKeys.customUrl, onChunk, signal);
-        return withKeyFallback('Custom', customKeys, key => callOpenAIFormat(m, trimmed, key.trim(), apiKeys.customUrl, onChunk, signal));
+        if (!customKeys) return callOpenAIFormat(m, trimmed, '', apiKeys.customUrl, onChunk, signal, usage);
+        return withKeyFallback('Custom', customKeys, key => callOpenAIFormat(m, trimmed, key.trim(), apiKeys.customUrl, onChunk, signal, usage));
     }
     throw new Error(`Unsupported provider: ${provider}`);
 }
 
 // ─── Google Gemini API ──────────────────────────────────────────────────
-async function callGemini(model, messages, apiKey, onChunk, signal = null) {
+async function callGemini(model, messages, apiKey, onChunk, signal = null, usage) {
     const useStream = typeof onChunk === 'function';
 
     const cleanKey = apiKey.replace(/^(Bearer\s+|Bearer)/i, '').replace(/\s/g, '');
@@ -113,7 +120,6 @@ async function callGemini(model, messages, apiKey, onChunk, signal = null) {
         requestBody.systemInstruction = { parts: systemParts };
     }
 
-    // Let the key wrapper try the next configured key immediately on quota errors.
     const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
@@ -125,7 +131,7 @@ async function callGemini(model, messages, apiKey, onChunk, signal = null) {
         throw httpError(res, data?.error?.message || 'Gemini request failed');
     }
 
-    if (useStream) return await readGeminiStream(res, onChunk);
+    if (useStream) return await readGeminiStream(res, onChunk, usage);
 
     const data = await res.json();
     const text = data.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('');
@@ -134,7 +140,7 @@ async function callGemini(model, messages, apiKey, onChunk, signal = null) {
 }
 
 // ─── Generic OpenAI Format (Groq, OpenAI, OpenRouter) ───────────────────
-async function callOpenAIFormat(model, messages, apiKey, endpoint, onChunk, signal = null) {
+async function callOpenAIFormat(model, messages, apiKey, endpoint, onChunk, signal = null, usage) {
     if (!endpoint) throw new Error('API endpoint is missing.');
 
     const useStream = typeof onChunk === 'function';
@@ -162,12 +168,12 @@ async function callOpenAIFormat(model, messages, apiKey, endpoint, onChunk, sign
         ...(signal ? { signal } : {})
     });
 
-    if (useStream) return await readStream(res, onChunk);
-    return await handleOpenAIResponse(res);
+    if (useStream) return await readStream(res, onChunk, usage);
+    return await handleOpenAIResponse(res, usage);
 }
 
 // ─── Anthropic API ──────────────────────────────────────────────────────
-async function callAnthropic(model, messages, apiKey, onChunk, signal = null) {
+async function callAnthropic(model, messages, apiKey, onChunk, signal = null, usage) {
     if (!apiKey) throw new Error('Anthropic API Key is missing. Please add it in Settings.');
 
     const useStream = typeof onChunk === 'function';
@@ -216,7 +222,7 @@ async function callAnthropic(model, messages, apiKey, onChunk, signal = null) {
         throw httpError(res,errMsg);
     }
 
-    if (useStream) return await readAnthropicStream(res, onChunk);
+    if (useStream) return await readAnthropicStream(res, onChunk, usage);
 
     const data = await res.json();
     const text = data.content?.[0]?.text;
@@ -225,13 +231,13 @@ async function callAnthropic(model, messages, apiKey, onChunk, signal = null) {
 }
 
 // ─── Stream Readers ─────────────────────────────────────────────────────
-async function readStream(res, onChunk) {
-    if (!res.ok) return await handleOpenAIResponse(res);
+async function readStream(res, onChunk, usage) {
+    if (!res.ok) return await handleOpenAIResponse(res, usage);
 
     // Some compatible APIs return a regular JSON completion even when stream was
     // requested. Treat it as one chunk instead of showing an empty answer.
     if ((res.headers.get('content-type') || '').includes('application/json')) {
-        const text = await handleOpenAIResponse(res);
+        const text = await handleOpenAIResponse(res, usage);
         if (text) onChunk(text, text);
         return text;
     }
@@ -254,6 +260,7 @@ async function readStream(res, onChunk) {
             if (data === '[DONE]') continue;
             try {
                 const json = JSON.parse(data);
+                readUsage(usage,json.usage || json.x_groq?.usage);
                 const chunk = json.choices?.[0]?.delta?.content;
                 if (chunk) {
                     fullText += chunk;
@@ -265,7 +272,7 @@ async function readStream(res, onChunk) {
     return fullText;
 }
 
-async function readGeminiStream(res, onChunk) {
+async function readGeminiStream(res, onChunk, usage) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let fullText = '';
@@ -283,6 +290,7 @@ async function readGeminiStream(res, onChunk) {
             const data = line.slice(5).trim();
             try {
                 const json = JSON.parse(data);
+                readUsage(usage,json.usageMetadata);
                 const chunk = json.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('');
                 if (chunk) {
                     fullText += chunk;
@@ -294,7 +302,7 @@ async function readGeminiStream(res, onChunk) {
     return fullText;
 }
 
-async function readAnthropicStream(res, onChunk) {
+async function readAnthropicStream(res, onChunk, usage) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let fullText = '';
@@ -312,6 +320,7 @@ async function readAnthropicStream(res, onChunk) {
             const data = line.slice(5).trim();
             try {
                 const json = JSON.parse(data);
+                readUsage(usage,json.message?.usage || json.usage);
                 if (json.type === 'content_block_delta') {
                     const chunk = json.delta?.text;
                     if (chunk) {
@@ -326,7 +335,7 @@ async function readAnthropicStream(res, onChunk) {
 }
 
 // ─── Response Helper ───────────────────────────────────────────────────
-async function handleOpenAIResponse(res) {
+async function handleOpenAIResponse(res, usage) {
     const contentType = res.headers.get('content-type') || '';
 
     if (!contentType.includes('application/json')) {
@@ -344,7 +353,22 @@ async function handleOpenAIResponse(res) {
     }
 
     const data = await res.json();
+    readUsage(usage,data.usage);
     const content = data.choices?.[0]?.message?.content;
     if (!content) throw new Error('Empty response from AI. Try again.');
     return content;
+}
+
+// Providers publish cumulative counts. Never sum repeated stream snapshots.
+function readUsage(target,data){
+    if(!target || !data)return;
+    const input=data.promptTokenCount ?? data.prompt_tokens ?? data.input_tokens;
+    const output=data.candidatesTokenCount ?? data.completion_tokens ?? data.output_tokens;
+    const total=data.totalTokenCount ?? data.total_tokens;
+    for(const [key,value] of Object.entries({input,output,total})){
+        if(Number.isSafeInteger(value) && value>=0)target[key]=value;
+    }
+    if(data.input_tokens!=null || data.output_tokens!=null){
+        if(target.input!=null && target.output!=null)target.total=target.input+target.output;
+    }
 }

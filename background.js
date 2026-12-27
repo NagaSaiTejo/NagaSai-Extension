@@ -198,7 +198,9 @@ chrome.runtime.onConnect.addListener((port) => {
       try {
         const apiKeys = await loadKeys();
 
+        const usage={};
         const response = await callLLM({
+          usage,
           provider,
           model,
           messages,
@@ -210,7 +212,7 @@ chrome.runtime.onConnect.addListener((port) => {
         });
 
         if (!response?.trim()) throw Error('Empty model response.');
-        recordUsage(provider,model,messages,response);
+        recordUsage(provider,model,messages,response,null,usage);
         if (!controller.signal.aborted) port.postMessage({ type: 'DONE', response });
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -218,7 +220,7 @@ chrome.runtime.onConnect.addListener((port) => {
         if (err.name === 'AbortError' || err.message?.includes('user aborted')) {
           port.postMessage({ type: 'ERROR', error: 'Generation stopped by user.' });
         } else {
-          port.postMessage({ type: 'ERROR', error: err.message });
+          port.postMessage({ type: 'ERROR', error: err.message, retryAt:err.retryAt });
         }
       } finally {
         activeControllers.delete(port);

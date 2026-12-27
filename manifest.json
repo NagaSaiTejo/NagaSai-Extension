@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NagaSai AI",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Your AI-powered reading assistant. Ask questions about any webpage using Gemini, GPT, Groq and more.",
   "icons": {
     "16": "icons/icon16.png",

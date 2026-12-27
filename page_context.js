@@ -23,7 +23,7 @@ window.NagaSaiShared.pageSections=async function(source){
   }finally{canvas.width=0;}
 };
 
-// Read the rendered DOM in document order without scrolling or fetching resources.
+// Read in document order without scrolling or modifying the live page.
 // Rasterize inline diagrams as images without resolving external references.
 window.NagaSaiShared.readVisualPage = async function (launcher) {
   // Wait briefly for in-flight images, without triggering lazy loads or scrolling.
@@ -33,6 +33,48 @@ window.NagaSaiShared.readVisualPage = async function (launcher) {
     new Promise(resolve=>setTimeout(resolve,650))
   ]);
   const diagrams = new Map();
+  // Some sites display empty SVG placeholders until a picture enters the viewport.
+  // Resolve only same-origin static images. Never forward credentials or follow redirects.
+  const lazy=new Map();
+  const placeholders=new Set();
+  for(const el of document.querySelectorAll('img[data-src],img[loading="lazy"]')){
+    const source=el.currentSrc || el.src;
+    if(el.naturalWidth>2 && !/^data:image\/svg\+xml/i.test(source))continue;
+    const r=el.getBoundingClientRect();
+    if(r.width<80 || r.height<40 || el.closest('nav,footer,header,[hidden],[inert],[contenteditable]') ||
+       !el.checkVisibility?.({opacityProperty:true,visibilityProperty:true}))continue;
+    const raw=el.dataset.src || source;
+    if(!raw || raw===source && el.complete)continue;
+    placeholders.add(el);
+    let url;
+    try {url=new URL(raw,document.baseURI);} catch {continue;}
+    if(url.origin!==location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password ||
+       url.search || url.hash || !/\.(png|jpe?g|webp|gif|avif)$/i.test(url.pathname))continue;
+    if(lazy.size>=8 && !lazy.has(url.href))continue;
+    if(!lazy.has(url.href))lazy.set(url.href,[]);
+    lazy.get(url.href).push(el);
+  }
+  await Promise.allSettled(Array.from(lazy,async ([url,elements])=>{
+    const res=await fetch(url,{mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(3500)});
+    if(!res.ok || !/^image\/(png|jpeg|webp|gif|avif)\b/i.test(res.headers.get('content-type')||''))return;
+    const reader=res.body.getReader(), chunks=[];
+    let size=0;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>2000000){await reader.cancel();return;}
+      chunks.push(value);
+    }
+    const blob=new Blob(chunks,{type:res.headers.get('content-type')});
+    const img=new Image();
+    img.src=URL.createObjectURL(blob);
+    try {
+      await img.decode();
+      for(const el of elements)diagrams.set(el,img);
+    }finally{URL.revokeObjectURL(img.src);}
+  }));
+  for(const el of placeholders)if(!diagrams.has(el))diagrams.set(el,null);
   const visible = Array.from(document.querySelectorAll('svg')).filter(el=>{
     const r=el.getBoundingClientRect();
     return r.width>=80 && r.height>=36 && !el.closest('nav,footer,[hidden],svg svg');
@@ -75,6 +117,7 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
     if (node.matches('img') && (node.closest('header,[role=banner]') && box.height<90 ||
         /\b(logo|avatar|favicon)\b/i.test(node.alt) && box.height<100)) return;
     const alt = node.alt ? ' ' + node.alt.slice(0, 200) : '';
+    if(diagrams.get(node)===null){missing++;return '[Visual unavailable]'+alt;}
     node = diagrams.get(node) || node;
     const src = node.currentSrc || node;
     if (seen.has(src)) return '[Image ' + seen.get(src) + ']' + alt;
@@ -85,12 +128,13 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
         if (!w || !h || node.complete === false) throw Error();
         // Isolate cross-origin failures so one tainted image cannot spoil the sheet.
         const tile = document.createElement('canvas');
-        tile.width = 720;
-        const scale = Math.min(704 / w, 600 / h, 2);
-        tile.height = Math.max(320,Math.ceil(h*scale)+40);
+        // Preserve source pixels for small diagrams and avoid billing for empty padding.
+        const scale=Math.min(704/w,600/h,/worksheet|exercise|question|quiz/i.test(alt)?2:1);
+        tile.width=Math.max(120,Math.ceil(w*scale)+16);
+        tile.height=Math.ceil(h*scale)+40;
         const pen = tile.getContext('2d');
         pen.fillStyle = 'white';
-        pen.fillRect(0, 0, 720, tile.height);
+        pen.fillRect(0, 0, tile.width, tile.height);
         pen.fillStyle = '#142746';
         pen.font = 'bold 20px sans-serif';
         pen.fillText('Image ' + (count + 1), 8, 23);
@@ -147,15 +191,16 @@ window.NagaSaiShared.readPage = function (visuals, launcher, diagrams = new Map(
   } else visit(document.body, 0);
   let image = null;
   if (count) {
-    sheet.width=count===1?720:1440;
+    sheet.width=Math.max(...tiles.map((tile,i)=>i%2?tile.width+tiles[i-1].width:tile.width));
     const heights=tiles.filter((_,i)=>i%2===0).map((tile,i)=>Math.max(tile.height,tiles[i*2+1]?.height||0));
     sheet.height=heights.reduce((a,b)=>a+b,0);
     const ctx=sheet.getContext('2d');
     ctx.fillStyle='white';
     ctx.fillRect(0,0,sheet.width,sheet.height);
-    let y=0;
+    let y=0,x=0;
     tiles.forEach((tile,i)=>{
-      ctx.drawImage(tile,i%2*720,y);
+      ctx.drawImage(tile,i%2?x:0,y);
+      x=tile.width;
       if(i%2)y+=heights[Math.floor(i/2)];
       tile.width=0;
     });

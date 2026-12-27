@@ -139,9 +139,9 @@ window.NagaSaiShared = {
         if(error)reject(error);
         else resolve(response);
       }
-      function resetTimeout(){
+      function resetTimeout(seconds=60){
         clearTimeout(timer);
-        timer=setTimeout(()=>finish(Error('No response for 60 seconds.')),60000);
+        timer=setTimeout(()=>finish(Error('No response for '+seconds+' seconds.')),seconds*1000);
       }
       function lost(){
         if(finished || retry)return;
@@ -175,7 +175,7 @@ window.NagaSaiShared = {
             }
             if(!sent)return;
             if(msg.type==='CHUNK'){resetTimeout();onChunk(msg.accumulated);}
-            if(msg.type==='ERROR')finish(Error(msg.error));
+            if(msg.type==='ERROR')finish(Object.assign(Error(msg.error),{retryAt:msg.retryAt}));
             if(msg.type==='DONE'){
               if(msg.response?.trim())finish(null,msg.response);
               else finish(Error('The selected model returned no answer.'));
@@ -184,7 +184,8 @@ window.NagaSaiShared = {
         } catch { lost(); }
       }
       signal.addEventListener('abort',abort,{once:true});
-      resetTimeout();
+      // Image reasoning can take longer before the first visible token.
+      resetTimeout(images?150:60);
       connect();
     });
   },
@@ -194,10 +195,15 @@ window.NagaSaiShared = {
   interruptedReply(partial,aborted,error){
     return [partial.trim(),aborted?'Stopped.':this.requestError(error).trim()].filter(Boolean).join('\n');
   },
+  rateMessage(retryAt){
+    const seconds=Math.ceil((retryAt-Date.now())/1000);
+    const wait=seconds>0?'Try again in '+(seconds<120?seconds+' seconds':Math.ceil(seconds/60)+' minutes'):'Try again later';
+    return 'Rate limit reached. '+wait+' or choose another model.';
+  },
   requestError(error){
     const message=error.message||'Unknown error';
     if(/HTTP 402|insufficient[_ ]quota|billing[_ ]hard[_ ]limit|credit balance|insufficient credits|current quota.*billing/i.test(message))return 'Check your provider’s API billing and remaining credits, or choose a free-tier model.';
-    if(/HTTP 429/.test(message))return 'Rate limit reached. Try again later or choose another model.';
+    if(/HTTP 429/.test(message))return this.rateMessage(error.retryAt);
     if(/HTTP 503/.test(message))return 'This service is temporarily unavailable. Try another model or retry later.';
     if(/HTTP 40[13]/.test(message))return 'Access denied. Check the provider key and model access in Settings.';
     if(/failed to fetch/i.test(message))return 'Could not reach the provider. Check your connection and retry.';
@@ -267,7 +273,7 @@ window.NagaSaiShared = {
   async addPageContext(panel, message, extract, model) {
     const toggle = panel.querySelector('#ns-context');
     if (toggle.disabled || !toggle.checked) return '';
-    const visuals = !message.image && !message.attachmentName && this.needsImages(message.content);
+    const visuals = !message.image && !message.attachmentName;
     const page = await extract(visuals);
     if(page.blocked)return "Page context was blocked.\n\n";
     const url = (page.url || '').split(/[?#]/)[0];
@@ -288,9 +294,6 @@ window.NagaSaiShared = {
     return page.content || message.image ? '' : 'No readable page text.\n\n';
   },
 
-  needsImages(text) {
-    return /\b(?:ans|q\d+|mcqs?|questions?|solutions?)\b|show|see|describe|read|answer|solv|question|quiz|mcq|correct|option|choice|diagram|image|picture|photo|graph|chart|figure|screenshot|illustration|visual|equation|this page|whole page|entire page|full page|loaded page|all items|all of these|each of these|on screen|which one|explain this|summari[sz]/i.test(text);
-  },
 
   candidates: {
     openrouter: [['google/gemma-4-31b-it:free', 'Gemma 4 31B (free)']],
@@ -475,7 +478,7 @@ window.NagaSaiShared = {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
             </button>
           </div>
-          <label class="ns-context" title="Include page text and relevant images with your message">
+          <label class="ns-context" title="Include loaded page text and images on every send. Turn off to save quota.">
             <input type="checkbox" role="switch" id="ns-context" checked />
             Include page context
           </label>

@@ -1270,3 +1270,6 @@
 #nagasai-root #nagasai-settings-screen {overflow-y:auto!important}
 @media(max-height:490px){#nagasai-root #nagasai-panel{bottom:6px!important;max-height:95vh!important}}
 @media(max-width:380px){#nagasai-root .nagasai-title{font-size:11px!important}#nagasai-root .nagasai-icon-btn{width:23px!important;height:25px!important}}
+
+#nagasai-root[popover] {position:fixed!important;inset:0;margin:0;border:0;padding:0;background:transparent;width:100%;height:100%;overflow:visible;pointer-events:none}
+#nagasai-root[popover]::backdrop {background:transparent;pointer-events:none}

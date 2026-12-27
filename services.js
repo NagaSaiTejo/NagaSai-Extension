@@ -51,17 +51,23 @@ async function catalogs(force) {
 }
 
 let queue = Promise.resolve();
-export function recordUsage(provider, model, messages, answer, error) {
+export function recordUsage(provider, model, messages, answer, error, usage={}) {
   queue = queue.catch(()=>{}).then(async () => {
     const day = new Date().toLocaleDateString('en-CA');
     let { nsUsage } = await chrome.storage.local.get('nsUsage');
     if (nsUsage?.day !== day) nsUsage = { day, rows:{} };
     const row = nsUsage.rows[provider + '/' + model] ||= {requests:0,tokens:0,images:0};
     row.requests++;
-    row.tokens += Math.ceil((messages.reduce((n,m)=>n+(m.content?.length||0),0)+(answer?.length||0))/4);
+    row.lastTotal=usage.total ?? null;
+    row.lastInput=usage.input ?? null;
+    row.lastOutput=usage.output ?? null;
+    if(Number.isSafeInteger(usage.total)){
+      row.reported=(row.reported||0)+usage.total;
+    }else if(!error)row.tokens += Math.ceil((messages.reduce((n,m)=>n+(m.content?.length||0),0)+(answer?.length||0))/4);
     row.images += messages.filter(m=>m.image).length;
     row.status = error ? (error.message.match(/HTTP \d{3}/)?.[0] || 'Failed') : 'OK';
     row.time = Date.now();
+    row.retryAt = error?.retryAt || 0;
     row.reset = error?.reset || '';
     await chrome.storage.local.set({nsUsage});
   });

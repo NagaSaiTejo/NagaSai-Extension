@@ -213,6 +213,20 @@
   shadowRoot.appendChild(panelRoot);
 
   const panel = panelRoot.querySelector('[data-ns="panel"]');
+  // Use the browser's non-modal top layer only while floating chat is open.
+  // An ordinary fixed element can be covered by late-loading sticky banners.
+  if(typeof panelRoot.showPopover==='function'){
+    new MutationObserver(()=>{
+      if(!panel.classList.contains('nagasai-panel--open')){
+        panelRoot.removeAttribute('popover');
+        return;
+      }
+      if(panelRoot.matches(':popover-open'))return;
+      panelRoot.popover='manual';
+      try { panelRoot.showPopover(); }
+      catch { panelRoot.removeAttribute('popover'); }
+    }).observe(panel,{attributes:true,attributeFilter:['class']});
+  }
   window.NagaSaiShared.bindContext(panel);
   window.NagaSaiShared.bindTheme(panelRoot);
 
